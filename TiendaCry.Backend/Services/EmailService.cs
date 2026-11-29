@@ -1,3 +1,4 @@
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
@@ -47,7 +48,7 @@ namespace TiendaCry.Backend.Services
                 _settings.Username,
                 _settings.Password);
 
-            await cliente.SendAsync(mensaje);
+            await cliente.SendAsync(new SendRequest(mensaje));
 
             await cliente.DisconnectAsync(true);
         }
