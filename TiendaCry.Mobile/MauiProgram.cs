@@ -21,10 +21,11 @@ public static class MauiProgram
 		builder.Services.AddMauiBlazorWebView();
 		builder.Services.AddMudServices();
 		builder.Services.AddSingleton<AlmacenamientoTokensService>();
+		builder.Services.AddSingleton<RetornoPagoService>();
 		builder.Services.AddHttpClient("TiendaCry", cliente =>
 		{
 #if DEBUG
-			cliente.BaseAddress = new Uri("https://10.0.2.2:7283/");
+			cliente.BaseAddress = new Uri("https://localhost:7283/");
 #else
 			cliente.BaseAddress = new Uri("https://tiendacry-backend.runasp.net/");
 #endif
@@ -40,7 +41,8 @@ public static class MauiProgram
 			handler.ServerCertificateCustomValidationCallback = (solicitud, certificado, cadena, errores) =>
 			{
 				return errores == System.Net.Security.SslPolicyErrors.None
-					|| (solicitud.RequestUri?.Host == "10.0.2.2"
+					|| (errores == System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors
+						&& solicitud.RequestUri is { Scheme: "https", Host: "localhost", Port: 7283 }
 						&& certificado?.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.DnsName, false) == "localhost");
 			};
 #endif

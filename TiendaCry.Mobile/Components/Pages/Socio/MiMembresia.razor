@@ -1,0 +1,116 @@
+@page "/mi-membresia"
+@attribute [Authorize(Roles = RolesUsuario.Socio)]
+@layout MainLayout
+@using System.Globalization
+@using System.Net
+@using TiendaCry.Mobile.Services
+@using TiendaCry.Shared.DTO.Socio.Response
+@inject SocioService SocioService
+@inject NavigationManager Navigation
+
+<PageTitle>Mi membresía</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-6 pb-16">
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Mi membresía</MudText>
+
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">Club TiendaCry</MudText>
+                <MudText>Con una membresía vigente, podés generar cupones para TiendaCry y canjear promociones en comercios adheridos.</MudText>
+            </MudStack>
+        </MudPaper>
+
+        @if (_cargando)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <MudButton OnClick="CargarMembresia">Reintentar</MudButton>
+        }
+        else if (_estado?.FechaFin != null)
+        {
+            <MudAlert Severity="Severity.Success">
+                Activa hasta @FormatearFecha(_estado.FechaFin.Value)
+            </MudAlert>
+
+            @if (_estado.MontoMensualCupones.HasValue)
+            {
+                <MudText>
+                    Monto de cupones del período: @FormatearMonto(_estado.MontoMensualCupones.Value)
+                </MudText>
+            }
+        }
+        else if (_estado?.PagoEnConfirmacion == true)
+        {
+            <MudAlert Severity="Severity.Info">
+                Estamos verificando tu pago.
+            </MudAlert>
+            <MudButton OnClick="CargarMembresia">Actualizar estado</MudButton>
+        }
+        else
+        {
+            <MudButton Href="/mi-membresia/pagar"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       FullWidth="true">
+                Pagar o renovar membresía
+            </MudButton>
+        }
+
+        <MudButton Href="/socio/promociones">Volver a promociones</MudButton>
+    </MudStack>
+</MudContainer>
+
+<BarraSocio />
+
+@code {
+    private EstadoMembresiaSocioResponse? _estado;
+    private string? _error;
+    private bool _cargando = true;
+
+    [SupplyParameterFromQuery(Name = "retorno")]
+    private string? Retorno { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await CargarMembresia();
+    }
+
+    private async Task CargarMembresia()
+    {
+        _cargando = true;
+        _error = null;
+
+        try
+        {
+            _estado = await SocioService.ObtenerEstadoMembresia();
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception e) when (
+            e is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _error = "No se pudo consultar el estado de tu membresía.";
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private static string FormatearFecha(DateTime fecha)
+    {
+        return fecha.ToLocalTime().ToString(
+            "dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("es-AR"));
+    }
+
+    private static string FormatearMonto(int monto)
+    {
+        return monto.ToString("C", CultureInfo.GetCultureInfo("es-AR"));
+    }
+}

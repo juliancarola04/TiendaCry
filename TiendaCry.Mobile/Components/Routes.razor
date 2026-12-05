@@ -25,3 +25,35 @@
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
 </Router>
+
+@using TiendaCry.Mobile.Services
+@implements IDisposable
+@inject RetornoPagoService RetornoPago
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            RetornoPago.RetornoSolicitado += ProcesarRetorno;
+            ProcesarRetorno();
+        }
+    }
+
+    private void ProcesarRetorno()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (RetornoPago.ConsumirRetorno())
+            {
+                Navigation.NavigateTo($"/mi-membresia?retorno={Guid.NewGuid():N}");
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        RetornoPago.RetornoSolicitado -= ProcesarRetorno;
+    }
+}

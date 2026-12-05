@@ -1,4 +1,6 @@
-﻿namespace TiendaCry.Mobile;
+﻿using Microsoft.AspNetCore.Components;
+
+namespace TiendaCry.Mobile;
 
 public partial class MainPage : ContentPage
 {
@@ -6,4 +8,13 @@ public partial class MainPage : ContentPage
 	{
 		InitializeComponent();
 	}
+
+    public Task<bool> AbrirMembresiaAsync()
+    {
+        return blazorWebView.TryDispatchAsync(services =>
+        {
+            var navigation = services.GetRequiredService<NavigationManager>();
+            navigation.NavigateTo("/mi-membresia");
+        });
+    }
 }

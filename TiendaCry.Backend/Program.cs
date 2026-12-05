@@ -41,6 +41,9 @@ namespace TiendaCry.Backend
             builder.Services.AddScoped<PerfilService>();
             builder.Services.AddScoped<ISocioRepository, SocioRepositoryPsqlEF>();
             builder.Services.AddScoped<SocioService>();
+            builder.Services.AddScoped<IPagoMembresiaRepository, PagoMembresiaRepositoryPsqlEF>();
+            builder.Services.AddScoped<PagoMembresiaService>();
+            builder.Services.AddScoped<MercadoPagoWebhookService>();
             builder.Services.AddScoped<ITiendaRepository, TiendaRepositoryPsqlEF>();
             builder.Services.AddScoped<IEmpleadoRepository, EmpleadoRepositoryPsqlEF>();
             builder.Services.AddScoped<EmpleadoService>();
@@ -63,6 +66,9 @@ namespace TiendaCry.Backend
 
             builder.Services.AddOptions<JwtSettings>()
                 .BindConfiguration("JwtSettings");
+
+            builder.Services.AddOptions<MercadoPagoSettings>()
+                .BindConfiguration("MercadoPago");
 
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer();
@@ -102,7 +108,12 @@ namespace TiendaCry.Backend
                 AllowAutoRedirect = true
             });
             
-
+            builder.Services.AddHttpClient("MercadoPago", client =>
+            {
+                client.BaseAddress = new Uri("https://api.mercadopago.com/");
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+            
             builder.Services.AddCors(options =>
             {
                 if (builder.Environment.IsProduction())

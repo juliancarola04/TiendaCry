@@ -28,10 +28,8 @@ namespace TiendaCry.Backend.Data.Configuraciones
                 .HasForeignKey(m => m.IdSocio)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            builder.HasOne(m => m.EstadoMembresia)
-                .WithMany(e => e.Membresias)
-                .HasForeignKey(m => m.IdEstadoMembresia)
-                .OnDelete(DeleteBehavior.Restrict);
+            builder.Property(m => m.FechaCancelacion)
+                .HasColumnType("timestamp with time zone");
 
         }
     }

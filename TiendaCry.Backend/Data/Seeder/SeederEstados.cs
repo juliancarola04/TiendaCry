@@ -19,6 +19,27 @@ namespace TiendaCry.Backend.Data.Seeder
             await SeedEstadosUsuarioTiendaAsync();
             await SeedEstadosTiendaAsync();
             await SeedEstadosPromocionAsync();
+            await SeedEstadosPagoMembresiaAsync();
+        }
+
+        private async Task SeedEstadosPagoMembresiaAsync()
+        {
+            string[] nombres = ["Pendiente", "Pagado", "Cancelado"];
+
+            List<string> existentes = await _context.EstadosPagoMembresia
+                .Where(estado => nombres.Contains(estado.Nombre))
+                .Select(estado => estado.Nombre)
+                .ToListAsync();
+
+            foreach (string nombre in nombres.Except(existentes))
+            {
+                _context.EstadosPagoMembresia.Add(new EstadoPagoMembresia
+                {
+                    Nombre = nombre
+                });
+            }
+
+            await _context.SaveChangesAsync();
         }
 
         private async Task SeedEstadosUsuarioAsync()

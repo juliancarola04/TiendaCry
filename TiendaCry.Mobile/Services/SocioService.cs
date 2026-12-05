@@ -68,6 +68,41 @@ public class SocioService
             ?? throw new InvalidOperationException("No se pudo obtener la promoción.");
     }
 
+    public async Task<EstadoMembresiaSocioResponse> ObtenerEstadoMembresia()
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Get, "api/socio/membresia"));
+
+        await ComprobarRespuesta(respuesta);
+
+        return await respuesta.Content.ReadFromJsonAsync<EstadoMembresiaSocioResponse>()
+            ?? throw new InvalidOperationException("No se recibió el estado de la membresía.");
+    }
+
+    public async Task<decimal> ObtenerPrecioMembresia()
+    {
+        using var respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Get, "api/socio/membresia/checkout"));
+        await ComprobarRespuesta(respuesta);
+        return await respuesta.Content.ReadFromJsonAsync<decimal>();
+    }
+
+    public async Task<CheckoutMembresiaResponse> CrearCheckoutMembresia(Guid intento)
+    {
+        using var respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Post, $"api/socio/membresia/checkout/{intento:D}"));
+
+        if (respuesta.StatusCode == HttpStatusCode.Conflict)
+        {
+            string mensaje = await respuesta.Content.ReadAsStringAsync();
+            throw new HttpRequestException(mensaje, null, HttpStatusCode.Conflict);
+        }
+
+        await ComprobarRespuesta(respuesta);
+        return await respuesta.Content.ReadFromJsonAsync<CheckoutMembresiaResponse>()
+            ?? throw new InvalidOperationException("No se recibió el enlace de pago.");
+    }
+
     private async Task ComprobarRespuesta(HttpResponseMessage respuesta)
     {
         if (respuesta.StatusCode == HttpStatusCode.BadRequest || respuesta.StatusCode == HttpStatusCode.NotFound)

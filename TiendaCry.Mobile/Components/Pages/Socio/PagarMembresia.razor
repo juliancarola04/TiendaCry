@@ -1,0 +1,115 @@
+@page "/mi-membresia/pagar"
+@attribute [Authorize(Roles = RolesUsuario.Socio)]
+@layout MainLayout
+@using System.Globalization
+@using System.Net
+@using Microsoft.Maui.ApplicationModel
+@using TiendaCry.Mobile.Services
+@using TiendaCry.Shared.DTO.Socio.Response
+@inject SocioService SocioService
+
+<PageTitle>Pagar membresía</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-6 pb-16">
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Pagar membresía</MudText>
+
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">Membresía mensual TiendaCry</MudText>
+                <MudText>Medio de pago: Mercado Pago</MudText>
+                @if (_precio is decimal precio)
+                {
+                    <MudText>Importe: @precio.ToString("C", CultureInfo.GetCultureInfo("es-AR")) ARS</MudText>
+                }
+            </MudStack>
+        </MudPaper>
+
+        <MudAlert Severity="Severity.Warning">El pago es real. Por el momento, este flujo no activa la membresía automáticamente.</MudAlert>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        @if (_cargando)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_precio is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       Disabled="_abriendo" OnClick="AbrirCheckout">
+                Continuar a Mercado Pago
+            </MudButton>
+        }
+        else
+        {
+            <MudButton OnClick="CargarPrecio">Reintentar</MudButton>
+        }
+        <MudButton Href="/mi-membresia">Volver a mi membresía</MudButton>
+    </MudStack>
+</MudContainer>
+
+<BarraSocio />
+
+@code {
+    private Guid _intento = Guid.NewGuid();
+    private decimal? _precio;
+    private string? _error;
+    private bool _cargando;
+    private bool _abriendo;
+
+    protected override Task OnInitializedAsync() => CargarPrecio();
+
+    private async Task CargarPrecio()
+    {
+        _cargando = true;
+        _error = null;
+        try
+        {
+            _precio = await SocioService.ObtenerPrecioMembresia();
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _error = "No se pudo consultar el precio de la membresía.";
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private async Task AbrirCheckout()
+    {
+        if (_abriendo)
+            return;
+
+        _abriendo = true;
+        _error = null;
+        try
+        {
+            CheckoutMembresiaResponse checkout = await SocioService.CrearCheckoutMembresia(_intento);
+
+            if (await Browser.Default.OpenAsync(checkout.CheckoutUrl, BrowserLaunchMode.SystemPreferred))
+            {
+                _intento = Guid.NewGuid();
+            }
+            else
+            {
+                _error = "No se pudo abrir el checkout de Mercado Pago.";
+            }
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Conflict)
+        {
+            _intento = Guid.NewGuid();
+            _error = e.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException or FeatureNotSupportedException)
+        {
+            _error = "No se pudo iniciar el pago. Intentá nuevamente.";
+        }
+        finally
+        {
+            _abriendo = false;
+        }
+    }
+}
