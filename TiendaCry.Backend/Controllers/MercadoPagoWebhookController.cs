@@ -15,13 +15,16 @@ public class MercadoPagoWebhookController : ControllerBase
 {
     private readonly MercadoPagoWebhookService _webhookService;
     private readonly IOptions<MercadoPagoSettings> _opciones;
+    private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
         MercadoPagoWebhookService webhookService,
-        IOptions<MercadoPagoSettings> opciones)
+        IOptions<MercadoPagoSettings> opciones,
+        ILogger<MercadoPagoWebhookController> logger)
     {
         _webhookService = webhookService;
         _opciones = opciones;
+        _logger = logger;
     }
 
     [HttpPost]
@@ -45,16 +48,25 @@ public class MercadoPagoWebhookController : ControllerBase
             return BadRequest();
         }
 
+        string firma = Request.Headers["x-signature"].ToString();
+        string idSolicitud = Request.Headers["x-request-id"].ToString();
+
         try
         {
-            WebhookSignatureValidator.Validate(
-                Request.Headers["x-signature"].ToString(),
-                Request.Headers["x-request-id"].ToString(),
-                idOrden,
-                configuracion.WebhookSecret);
+            ValidarFirma(firma, idSolicitud, idOrden, configuracion.WebhookSecret);
         }
-        catch (InvalidWebhookSignatureException)
+        catch (InvalidWebhookSignatureException e)
         {
+            _logger.LogWarning(
+                "Firma de webhook de Mercado Pago rechazada. Motivo: {Motivo}. " +
+                "Orden: {IdOrden}. Solicitud: {IdSolicitud}. " +
+                "Firma presente: {FirmaPresente}. ID de solicitud presente: {IdSolicitudPresente}.",
+                e.Reason,
+                idOrden,
+                idSolicitud,
+                !string.IsNullOrWhiteSpace(firma),
+                !string.IsNullOrWhiteSpace(idSolicitud));
+
             return Unauthorized();
         }
 
@@ -67,5 +79,26 @@ public class MercadoPagoWebhookController : ControllerBase
             idOrden, configuracion.AccessToken, montoMensualCupones.Value);
 
         return Ok();
+    }
+
+    private void ValidarFirma(string firma, string idSolicitud, string idOrden, string secreto)
+    {
+        string idNormalizado = idOrden.ToLowerInvariant();
+
+        try
+        {
+            WebhookSignatureValidator.Validate(firma, idSolicitud, idOrden, secreto);
+        }
+        catch (InvalidWebhookSignatureException e) when (
+            e.Reason == SignatureFailureReason.SignatureMismatch &&
+            idOrden != idNormalizado)
+        {
+            WebhookSignatureValidator.Validate(firma, idSolicitud, idNormalizado, secreto);
+
+            _logger.LogInformation(
+                "Firma de Mercado Pago validada con el ID en minúsculas. Orden: {IdOrden}. Solicitud: {IdSolicitud}.",
+                idOrden,
+                idSolicitud);
+        }
     }
 }
