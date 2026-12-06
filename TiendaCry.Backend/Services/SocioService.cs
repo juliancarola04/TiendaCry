@@ -165,7 +165,7 @@ public class SocioService
                 ["La integración con Tiendanube está incompleta."]);
         }
 
-        string codigo = Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
+        string codigo = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6);
         Cupon cupon = await _cuponRepository.Reservar(socio.Id, codigo, monto);
         DateTime fechaEmision = DateTime.UtcNow;
 
