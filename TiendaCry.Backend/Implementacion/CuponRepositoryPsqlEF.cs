@@ -176,6 +176,32 @@ public class CuponRepositoryPsqlEF : ICuponRepository
                 .SetProperty(cupon => cupon.IdEstadoCupon, idEstadoCancelado));
     }
 
+    public Task<List<Cupon>> BuscarActivosVigentesDelSocio(int idSocio, DateTime ahora)
+    {
+        return _dataContext.Cupones
+            .AsNoTracking()
+            .Where(cupon => cupon.Membresia.IdSocio == idSocio &&
+                            cupon.EstadoCupon.Nombre == "Activo" &&
+                            cupon.FechaFin > ahora &&
+                            cupon.IdTiendaNube != null)
+            .ToListAsync();
+    }
+
+    public async Task MarcarComoUtilizados(List<int> idsCupones, DateTime fechaUso)
+    {
+        int idEstadoUtilizado = await _dataContext.EstadosCupon
+            .Where(estado => estado.Nombre == "Utilizado")
+            .Select(estado => estado.Id)
+            .SingleAsync();
+
+        await _dataContext.Cupones
+            .Where(cupon => idsCupones.Contains(cupon.Id) &&
+                            cupon.EstadoCupon.Nombre == "Activo")
+            .ExecuteUpdateAsync(cambios => cambios
+                .SetProperty(cupon => cupon.IdEstadoCupon, idEstadoUtilizado)
+                .SetProperty(cupon => cupon.FechaUso, (DateTime?)fechaUso));
+    }
+
     public async Task<CuponeraSocioResponse> ObtenerCuponera(int idSocio)
     {
         DateTime ahora = DateTime.UtcNow;

@@ -291,6 +291,39 @@ public class SocioService
     public async Task<CuponeraSocioResponse> ObtenerCuponera(int idUsuario)
     {
         Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        List<Cupon> activos = await _cuponRepository.BuscarActivosVigentesDelSocio(
+            socio.Id, DateTime.UtcNow);
+
+        var utilizados = new List<int>();
+
+        foreach (Cupon cupon in activos)
+        {
+            if (!long.TryParse(cupon.IdTiendaNube, out long idTiendaNube) || idTiendaNube <= 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                int? usos = await _tiendaNubeCuponService.ObtenerUsosCupon(idTiendaNube);
+
+                if (usos > 0)
+                {
+                    utilizados.Add(cupon.Id);
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException
+                                          or JsonException)
+            {
+                _logger.LogWarning(e, "No se pudo consultar el uso del cupón {IdCupon}.", cupon.Id);
+            }
+        }
+
+        if (utilizados.Count > 0)
+        {
+            await _cuponRepository.MarcarComoUtilizados(utilizados, DateTime.UtcNow);
+        }
+
         return await _cuponRepository.ObtenerCuponera(socio.Id);
     }
 

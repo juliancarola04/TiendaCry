@@ -13,4 +13,6 @@ public interface ICuponRepository
     Task ConfirmarEmisionPendiente(int idCupon, long idTiendaNube);
     Task CancelarCuponActivo(int idCupon);
     Task<CuponeraSocioResponse> ObtenerCuponera(int idSocio);
+    Task<List<Cupon>> BuscarActivosVigentesDelSocio(int idSocio, DateTime ahora);
+    Task MarcarComoUtilizados(List<int> idsCupones, DateTime fechaUso);
 }

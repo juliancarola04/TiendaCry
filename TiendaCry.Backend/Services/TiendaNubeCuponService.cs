@@ -98,13 +98,18 @@ public class TiendaNubeCuponService
 
     public async Task<bool> CuponSinUso(long idTiendaNube)
     {
+        return await ObtenerUsosCupon(idTiendaNube) == 0;
+    }
+
+    public async Task<int?> ObtenerUsosCupon(long idTiendaNube)
+    {
         using HttpClient cliente = _clientes.CreateClient("TiendaNube");
         using HttpRequestMessage solicitud = CrearSolicitudCupon(HttpMethod.Get, idTiendaNube);
         using HttpResponseMessage respuesta = await cliente.SendAsync(solicitud);
         respuesta.EnsureSuccessStatusCode();
 
         CuponUsoResponse? cupon = await respuesta.Content.ReadFromJsonAsync<CuponUsoResponse>();
-        return cupon?.used == 0;
+        return cupon?.used;
     }
 
     public async Task EliminarCupon(long idTiendaNube)
