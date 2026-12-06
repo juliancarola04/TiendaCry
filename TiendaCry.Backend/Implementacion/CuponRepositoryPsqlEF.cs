@@ -6,11 +6,15 @@ using TiendaCry.Backend.Data;
 using TiendaCry.Backend.Excepciones;
 using TiendaCry.Backend.Models;
 using TiendaCry.Backend.Repositories;
+using TiendaCry.Shared.DTO.Socio.Response;
 
 namespace TiendaCry.Backend.Implementacion;
 
 public class CuponRepositoryPsqlEF : ICuponRepository
 {
+    private static readonly string[] EstadosQueConsumenSaldo =
+        ["PendienteEmision", "Activo", "Utilizado"];
+
     private readonly DataContext _dataContext;
 
     public CuponRepositoryPsqlEF(DataContext dataContext)
@@ -59,11 +63,9 @@ public class CuponRepositoryPsqlEF : ICuponRepository
             throw new EmisionCuponException("Necesitás una membresía vigente.");
         }
 
-        string[] estadosQueConsumenSaldo = ["PendienteEmision", "Activo", "Utilizado"];
-
         long montoComprometido = await _dataContext.Cupones
             .Where(cupon => cupon.IdMembresia == membresia.Id &&
-                            estadosQueConsumenSaldo.Contains(cupon.EstadoCupon.Nombre))
+                            EstadosQueConsumenSaldo.Contains(cupon.EstadoCupon.Nombre))
             .SumAsync(cupon => (long)cupon.Monto);
 
         if (monto > membresia.MontoMensualCupones - montoComprometido)
@@ -126,6 +128,116 @@ public class CuponRepositoryPsqlEF : ICuponRepository
         cupon.IdEstadoCupon = idEstadoCancelado;
 
         await _dataContext.SaveChangesAsync();
+    }
+
+    public Task<Cupon?> BuscarDelSocio(int idSocio, int idCupon)
+    {
+        return _dataContext.Cupones
+            .AsNoTracking()
+            .Include(cupon => cupon.EstadoCupon)
+            .SingleOrDefaultAsync(cupon =>
+                cupon.Id == idCupon && cupon.Membresia.IdSocio == idSocio);
+    }
+
+    public async Task GuardarInicioEmision(Cupon cupon, DateTime fechaEmision)
+    {
+        cupon.FechaInicio = fechaEmision;
+        await _dataContext.SaveChangesAsync();
+    }
+
+    public async Task ConfirmarEmisionPendiente(int idCupon, long idTiendaNube)
+    {
+        int idEstadoActivo = await _dataContext.EstadosCupon
+            .Where(estado => estado.Nombre == "Activo")
+            .Select(estado => estado.Id)
+            .SingleAsync();
+
+        string idExterno = idTiendaNube.ToString(CultureInfo.InvariantCulture);
+
+        await _dataContext.Cupones
+            .Where(cupon => cupon.Id == idCupon &&
+                            cupon.EstadoCupon.Nombre == "PendienteEmision")
+            .ExecuteUpdateAsync(cambios => cambios
+                .SetProperty(cupon => cupon.IdTiendaNube, idExterno)
+                .SetProperty(cupon => cupon.IdEstadoCupon, idEstadoActivo));
+    }
+
+    public async Task CancelarCuponActivo(int idCupon)
+    {
+        int idEstadoCancelado = await _dataContext.EstadosCupon
+            .Where(estado => estado.Nombre == "Cancelado")
+            .Select(estado => estado.Id)
+            .SingleAsync();
+
+        await _dataContext.Cupones
+            .Where(cupon => cupon.Id == idCupon &&
+                            cupon.EstadoCupon.Nombre == "Activo")
+            .ExecuteUpdateAsync(cambios => cambios
+                .SetProperty(cupon => cupon.IdEstadoCupon, idEstadoCancelado));
+    }
+
+    public async Task<CuponeraSocioResponse> ObtenerCuponera(int idSocio)
+    {
+        DateTime ahora = DateTime.UtcNow;
+
+        var membresia = await _dataContext.Membresias
+            .AsNoTracking()
+            .Where(membresia => membresia.IdSocio == idSocio &&
+                                membresia.FechaCancelacion == null &&
+                                membresia.FechaInicio <= ahora &&
+                                ahora < membresia.FechaFin)
+            .OrderByDescending(membresia => membresia.FechaFin)
+            .Select(membresia => new { membresia.Id, membresia.MontoMensualCupones })
+            .FirstOrDefaultAsync();
+
+        var cupones = await _dataContext.Cupones
+            .AsNoTracking()
+            .Where(cupon => cupon.Membresia.IdSocio == idSocio)
+            .OrderByDescending(cupon => cupon.Id)
+            .Select(cupon => new
+            {
+                cupon.Id,
+                cupon.IdMembresia,
+                cupon.IdTiendaNube,
+                cupon.Codigo,
+                cupon.Monto,
+                cupon.FechaFin,
+                Estado = cupon.EstadoCupon.Nombre
+            })
+            .ToListAsync();
+
+        decimal saldoDisponible = 0;
+
+        if (membresia is not null)
+        {
+            long montoComprometido = cupones
+                .Where(cupon => cupon.IdMembresia == membresia.Id &&
+                                EstadosQueConsumenSaldo.Contains(cupon.Estado))
+                .Sum(cupon => (long)cupon.Monto);
+
+            saldoDisponible = Math.Max(0m, (decimal)membresia.MontoMensualCupones - montoComprometido);
+        }
+
+        List<CuponSocioResponse> listado = cupones.Select(cupon =>
+        {
+            string estado = cupon.Estado;
+            if (estado == "Activo" && cupon.FechaFin <= ahora)
+            {
+                estado = "Vencido";
+            }
+
+            bool activo = estado == "Activo";
+
+            return new CuponSocioResponse(
+                cupon.Id,
+                activo ? cupon.Codigo : null,
+                cupon.Monto,
+                estado,
+                activo && long.TryParse(cupon.IdTiendaNube, out long idTiendaNube) &&
+                          idTiendaNube > 0);
+        }).ToList();
+
+        return new CuponeraSocioResponse(saldoDisponible, listado);
     }
 
     private static bool EsConflictoDeSerializacion(Exception error)

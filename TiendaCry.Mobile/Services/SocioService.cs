@@ -103,6 +103,57 @@ public class SocioService
             ?? throw new InvalidOperationException("No se recibió el enlace de pago.");
     }
 
+    public async Task<CuponeraSocioResponse> ObtenerCuponera()
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Get, "api/socio/cupones"));
+
+        await ComprobarRespuesta(respuesta);
+
+        return await respuesta.Content.ReadFromJsonAsync<CuponeraSocioResponse>()
+            ?? throw new InvalidOperationException("No se pudo leer el listado de cupones.");
+    }
+
+    public async Task GenerarCupon(int monto)
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Post, "api/socio/cupones")
+            {
+                Content = JsonContent.Create(new { monto })
+            });
+
+        await ComprobarRespuestaCupon(respuesta);
+    }
+
+    public async Task ConfirmarCupon(int idCupon)
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Post, $"api/socio/cupones/{idCupon}/confirmar"));
+
+        await ComprobarRespuestaCupon(respuesta);
+    }
+
+    public async Task CancelarCupon(int idCupon)
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Delete, $"api/socio/cupones/{idCupon}"));
+
+        await ComprobarRespuestaCupon(respuesta);
+    }
+
+    private async Task ComprobarRespuestaCupon(HttpResponseMessage respuesta)
+    {
+        if (respuesta.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.ServiceUnavailable)
+        {
+            string mensaje = await respuesta.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(mensaje)
+                ? "No se pudo completar la operación con el cupón."
+                : mensaje);
+        }
+
+        await ComprobarRespuesta(respuesta);
+    }
+
     private async Task ComprobarRespuesta(HttpResponseMessage respuesta)
     {
         if (respuesta.StatusCode == HttpStatusCode.BadRequest || respuesta.StatusCode == HttpStatusCode.NotFound)

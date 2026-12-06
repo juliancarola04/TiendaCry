@@ -1,4 +1,5 @@
 ﻿using TiendaCry.Backend.Excepciones;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -175,11 +176,25 @@ public class SocioService
             throw new EmisionCuponException("La membresía ya venció.");
         }
 
+        await _cuponRepository.GuardarInicioEmision(cupon, fechaEmision);
+
         long? idTiendaNube;
         try
         {
             idTiendaNube = await _tiendaNubeCuponService.CrearCupon(
                 cupon.Codigo, cupon.Monto, fechaEmision, cupon.FechaFin);
+        }
+        catch (HttpRequestException e) when (
+            e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            await _cuponRepository.CancelarReserva(cupon);
+
+            _logger.LogError(
+                e,
+                "Tiendanube rechazó el acceso al emitir el cupón {IdCupon}.",
+                cupon.Id);
+
+            throw new EmisionCuponNoDisponibleException(e);
         }
         catch (Exception e) when (e is HttpRequestException or TimeoutException
                                       or OperationCanceledException or JsonException
@@ -199,6 +214,84 @@ public class SocioService
 
         return new GenerarCuponResponse(
             cupon.Id, "Activo", cupon.Codigo, cupon.Monto, cupon.FechaInicio, cupon.FechaFin);
+    }
+
+    public async Task<GenerarCuponResponse?> ConfirmarCupon(int idUsuario, int idCupon)
+    {
+        Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        Cupon? cupon = await _cuponRepository.BuscarDelSocio(socio.Id, idCupon);
+
+        if (cupon is null)
+        {
+            return null;
+        }
+
+        if (cupon.EstadoCupon.Nombre == "PendienteEmision")
+        {
+            long? idTiendaNube = await BuscarCuponEmitido(cupon);
+
+            if (idTiendaNube.HasValue)
+            {
+                await _cuponRepository.ConfirmarEmisionPendiente(cupon.Id, idTiendaNube.Value);
+                cupon = await _cuponRepository.BuscarDelSocio(socio.Id, idCupon);
+
+                if (cupon is null)
+                {
+                    return null;
+                }
+            }
+        }
+
+        string estado = cupon.EstadoCupon.Nombre;
+        bool activo = estado == "Activo" && DateTime.UtcNow < cupon.FechaFin;
+
+        return new GenerarCuponResponse(
+            cupon.Id,
+            estado,
+            activo ? cupon.Codigo : null,
+            cupon.Monto,
+            estado == "PendienteEmision" ? null : cupon.FechaInicio,
+            cupon.FechaFin);
+    }
+
+    public async Task<bool> CancelarCupon(int idUsuario, int idCupon)
+    {
+        Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        Cupon? cupon = await _cuponRepository.BuscarDelSocio(socio.Id, idCupon);
+
+        if (cupon is null)
+        {
+            return false;
+        }
+
+        if (cupon.EstadoCupon.Nombre == "Cancelado")
+        {
+            return true;
+        }
+
+        if (cupon.EstadoCupon.Nombre != "Activo" ||
+            cupon.FechaFin <= DateTime.UtcNow ||
+            !long.TryParse(cupon.IdTiendaNube, out long idTiendaNube) ||
+            idTiendaNube <= 0)
+        {
+            throw new EmisionCuponException("Este cupón no se puede cancelar.");
+        }
+
+        if (!await _tiendaNubeCuponService.CuponSinUso(idTiendaNube))
+        {
+            throw new EmisionCuponException("No se pudo verificar que el cupón esté sin uso.");
+        }
+
+        await _tiendaNubeCuponService.EliminarCupon(idTiendaNube);
+        await _cuponRepository.CancelarCuponActivo(cupon.Id);
+
+        return true;
+    }
+
+    public async Task<CuponeraSocioResponse> ObtenerCuponera(int idUsuario)
+    {
+        Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        return await _cuponRepository.ObtenerCuponera(socio.Id);
     }
 
     private async Task<long?> BuscarCuponEmitido(Cupon cupon)

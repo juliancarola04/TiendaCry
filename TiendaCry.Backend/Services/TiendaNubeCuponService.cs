@@ -96,6 +96,39 @@ public class TiendaNubeCuponService
         return cupon?.id;
     }
 
+    public async Task<bool> CuponSinUso(long idTiendaNube)
+    {
+        using HttpClient cliente = _clientes.CreateClient("TiendaNube");
+        using HttpRequestMessage solicitud = CrearSolicitudCupon(HttpMethod.Get, idTiendaNube);
+        using HttpResponseMessage respuesta = await cliente.SendAsync(solicitud);
+        respuesta.EnsureSuccessStatusCode();
+
+        CuponUsoResponse? cupon = await respuesta.Content.ReadFromJsonAsync<CuponUsoResponse>();
+        return cupon?.used == 0;
+    }
+
+    public async Task EliminarCupon(long idTiendaNube)
+    {
+        using HttpClient cliente = _clientes.CreateClient("TiendaNube");
+        using HttpRequestMessage solicitud = CrearSolicitudCupon(HttpMethod.Delete, idTiendaNube);
+        using HttpResponseMessage respuesta = await cliente.SendAsync(solicitud);
+        respuesta.EnsureSuccessStatusCode();
+    }
+
+    private HttpRequestMessage CrearSolicitudCupon(HttpMethod metodo, long idTiendaNube)
+    {
+        TiendaNubeSettings configuracion = _opciones.Value;
+        var solicitud = new HttpRequestMessage(
+            metodo, $"{configuracion.IdTienda}/coupons/{idTiendaNube}");
+
+        solicitud.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", configuracion.AccessToken);
+        solicitud.Headers.UserAgent.ParseAdd(configuracion.UserAgent);
+        return solicitud;
+    }
+
+    private sealed record CuponUsoResponse(int? used);
+
     private sealed record CuponTiendaNubeResponse(
         long id,
         string code,

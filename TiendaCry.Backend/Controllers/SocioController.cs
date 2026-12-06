@@ -74,10 +74,110 @@ public class SocioController : ControllerBase
         {
             return Conflict(e.Message);
         }
-        catch (OptionsValidationException)
+        catch (Exception e) when (
+            e is OptionsValidationException or EmisionCuponNoDisponibleException)
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable, "La emisión de cupones no está disponible.");
+        }
+    }
+
+    [HttpPost("cupones/{idCupon:int}/confirmar")]
+    [Authorize(Roles = RolesUsuario.Socio)]
+    public async Task<ActionResult<GenerarCuponResponse>> ConfirmarCupon(int idCupon)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            GenerarCuponResponse? response = await _socioService.ConfirmarCupon(idUsuario, idCupon);
+
+            if (response is null)
+            {
+                return NotFound();
+            }
+
+            if (response.Estado == "PendienteEmision")
+            {
+                return Accepted(response);
+            }
+
+            return Ok(response);
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+    }
+
+    [HttpDelete("cupones/{idCupon:int}")]
+    [Authorize(Roles = RolesUsuario.Socio)]
+    public async Task<IActionResult> CancelarCupon(int idCupon)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            bool cancelado = await _socioService.CancelarCupon(idUsuario, idCupon);
+
+            if (!cancelado)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+        catch (EmisionCuponException e)
+        {
+            return Conflict(e.Message);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException
+                                      or System.Text.Json.JsonException)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                "No se pudo confirmar la baja del cupón en Tiendanube.");
+        }
+    }
+
+    [HttpGet("cupones")]
+    [Authorize(Roles = RolesUsuario.Socio)]
+    public async Task<ActionResult<CuponeraSocioResponse>> ObtenerCuponera()
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            return Ok(await _socioService.ObtenerCuponera(idUsuario));
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
         }
     }
 

@@ -1,0 +1,170 @@
+@page "/socio/cupones"
+@attribute [Authorize(Roles = RolesUsuario.Socio)]
+@layout MainLayout
+@using System.Globalization
+@using TiendaCry.Mobile.Services
+@using TiendaCry.Shared.DTO.Socio.Response
+@inject SocioService SocioService
+
+<PageTitle>Cupones</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-6 pb-16">
+    <MudStack Spacing="3">
+        <MudStack Row="true" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.h5" HtmlTag="h1">Cupones</MudText>
+            <MudSpacer />
+            <MudIconButton Icon="@Icons.Material.Filled.Add"
+                           Color="Color.Primary"
+                           Disabled="@(_ocupado || _cuponera is null || _cuponera.SaldoDisponible <= 0)"
+                           OnClick="AlternarFormulario"
+                           aria-label="Generar cupón" />
+        </MudStack>
+
+        @if (_ocupado)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <MudButton Disabled="_ocupado" OnClick="CargarCuponera">Actualizar</MudButton>
+        }
+
+        @if (_cuponera is not null)
+        {
+            <MudText>Saldo disponible: @FormatearMonto(_cuponera.SaldoDisponible)</MudText>
+
+            @if (_mostrarFormulario)
+            {
+                <MudPaper Outlined="true" Class="pa-3">
+                    <MudStack Spacing="2">
+                        <MudNumericField T="int?" Label="Monto" @bind-Value="_monto"
+                                         Min="1" Disabled="_ocupado" />
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   Disabled="@(!PuedeGenerar)"
+                                   OnClick="GenerarCupon">
+                            Generar
+                        </MudButton>
+                    </MudStack>
+                </MudPaper>
+            }
+
+            <MudPaper Outlined="true" Class="pa-3">
+                @if (_cuponera.Cupones.Count == 0)
+                {
+                    <MudText>Todavía no tenés cupones.</MudText>
+                }
+
+                @foreach (CuponSocioResponse cupon in _cuponera.Cupones)
+                {
+                    <MudStack @key="cupon.Id" Row="true" AlignItems="AlignItems.Center"
+                              Spacing="2" Class="py-2">
+                        <MudText>@(cupon.Codigo ?? MostrarEstado(cupon.Estado))</MudText>
+                        <MudSpacer />
+                        <MudText>@FormatearMonto(cupon.Monto)</MudText>
+
+                        @if (cupon.Estado == "PendienteEmision")
+                        {
+                            <MudButton Size="Size.Small"
+                                       Disabled="_ocupado"
+                                       OnClick="@(() => VerificarCupon(cupon.Id))">
+                                Verificar
+                            </MudButton>
+                        }
+                        else if (cupon.PuedeCancelar)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                           Color="Color.Error"
+                                           Disabled="_ocupado"
+                                           OnClick="@(() => CancelarCupon(cupon.Id))"
+                                           aria-label="Cancelar cupón" />
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+        }
+
+        <MudButton Href="/socio/promociones">Volver atrás</MudButton>
+    </MudStack>
+</MudContainer>
+
+<BarraSocio />
+
+@code {
+    private CuponeraSocioResponse? _cuponera;
+    private bool _ocupado;
+    private bool _mostrarFormulario;
+    private int? _monto;
+    private string? _error;
+
+    private bool PuedeGenerar =>
+        !_ocupado && _monto is int monto && monto > 0 &&
+        _cuponera is not null && monto <= _cuponera.SaldoDisponible;
+
+    protected override Task OnInitializedAsync() => CargarCuponera();
+
+    private void AlternarFormulario()
+    {
+        _mostrarFormulario = !_mostrarFormulario;
+    }
+
+    private Task CargarCuponera() => ActualizarCuponera();
+
+    private Task GenerarCupon()
+    {
+        if (!PuedeGenerar || _monto is not int monto)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ActualizarCuponera(async () =>
+        {
+            await SocioService.GenerarCupon(monto);
+            _monto = null;
+            _mostrarFormulario = false;
+        });
+    }
+
+    private Task VerificarCupon(int idCupon) =>
+        ActualizarCuponera(() => SocioService.ConfirmarCupon(idCupon));
+
+    private Task CancelarCupon(int idCupon) =>
+        ActualizarCuponera(() => SocioService.CancelarCupon(idCupon));
+
+    private async Task ActualizarCuponera(Func<Task>? operacion = null)
+    {
+        if (_ocupado)
+        {
+            return;
+        }
+
+        _ocupado = true;
+        _error = null;
+
+        try
+        {
+            if (operacion is not null)
+            {
+                await operacion();
+            }
+
+            _cuponera = await SocioService.ObtenerCuponera();
+        }
+        catch (Exception e)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private static string MostrarEstado(string estado) =>
+        estado == "PendienteEmision" ? "Emisión pendiente" : estado;
+
+    private static string FormatearMonto(decimal monto) =>
+        monto.ToString("C0", CultureInfo.GetCultureInfo("es-AR"));
+}
