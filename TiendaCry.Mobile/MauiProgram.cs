@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Components.Authorization;
 using TiendaCry.Mobile.Auth;
 using Microsoft.Extensions.Logging;
+using BlazorQrCodeScanner.Maui;
 using MudBlazor.Services;
 using TiendaCry.Mobile.Services;
 
@@ -19,6 +20,7 @@ public static class MauiProgram
 			});
 
 		builder.Services.AddMauiBlazorWebView();
+		builder.ConfigureMauiQrCodeScanner();
 		builder.Services.AddMudServices();
 		builder.Services.AddSingleton<AlmacenamientoTokensService>();
 		builder.Services.AddSingleton<RetornoPagoService>();

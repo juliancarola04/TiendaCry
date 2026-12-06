@@ -1,0 +1,132 @@
+@page "/empleado/tiendas/{IdTienda:int}/promociones/{IdPromocion:int}/escanear"
+@attribute [Authorize(Roles = RolesUsuario.EmpleadoTienda)]
+@layout MainLayout
+@using BlazorQrCodeScanner
+@using BlazorQrCodeScanner.MediaTrack
+@using Microsoft.Maui.ApplicationModel
+@using Microsoft.JSInterop
+
+<PageTitle>Escanear QR</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-6 pb-16">
+    <MudStack Spacing="3">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Escanear QR</MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+        }
+
+        @if (_mostrarEscaner)
+        {
+            <QrCodeScanner @ref="_escaner"
+                           Width="100%"
+                           Height="320px"
+                           OnCreated="IniciarEscaneo"
+                           OnScannerStartFailed="MostrarErrorCamara"
+                           OnQrSuccess="RecibirQr" />
+        }
+        else if (_texto is not null)
+        {
+            <MudAlert Severity="Severity.Success">QR leído</MudAlert>
+            <MudText>@_texto</MudText>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       Disabled="_solicitandoPermiso" OnClick="AbrirCamara">
+                Abrir cámara
+            </MudButton>
+        }
+
+        <MudButton Href="@($"/empleado/tiendas/{IdTienda}/promociones/{IdPromocion}")">
+            Volver a la promoción
+        </MudButton>
+    </MudStack>
+</MudContainer>
+
+<BarraEmpleado IdTienda="@IdTienda" />
+
+@code {
+    [Parameter] public int IdTienda { get; set; }
+    [Parameter] public int IdPromocion { get; set; }
+
+    private QrCodeScanner? _escaner;
+    private bool _solicitandoPermiso;
+    private bool _mostrarEscaner;
+    private string? _texto;
+    private string? _error;
+
+    private async Task AbrirCamara()
+    {
+        _solicitandoPermiso = true;
+        _error = null;
+
+        try
+        {
+            PermissionStatus permiso = await Permissions.RequestAsync<Permissions.Camera>();
+            _mostrarEscaner = permiso == PermissionStatus.Granted;
+
+            if (!_mostrarEscaner)
+            {
+                _error = "Habilitá el permiso de cámara para escanear el QR.";
+            }
+        }
+        catch (Exception e) when (e is PermissionException or NotSupportedException)
+        {
+            _error = "No se pudo acceder a la cámara.";
+        }
+        finally
+        {
+            _solicitandoPermiso = false;
+        }
+    }
+
+    private async Task IniciarEscaneo()
+    {
+        if (_escaner is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _escaner.StartAsync(
+                new MediaTrackConstraintSet { FacingMode = VideoFacingMode.Environment },
+                new QrCodeConfig { FormatsToSupport = new[] { BarcodeType.QR_CODE } });
+        }
+        catch (JSException)
+        {
+            MostrarErrorCamara(null);
+        }
+    }
+
+    private void MostrarErrorCamara(string? mensaje)
+    {
+        _error = "No se pudo iniciar la cámara.";
+        _mostrarEscaner = false;
+    }
+
+    private async Task RecibirQr(QrCodeScanResult resultado)
+    {
+        if (_texto is not null || _escaner is null)
+        {
+            return;
+        }
+
+        _texto = resultado.DecodedText;
+
+        try
+        {
+            await _escaner.StopAsync();
+        }
+        catch (JSException)
+        {
+            _error = "No se pudo detener la cámara normalmente.";
+        }
+        finally
+        {
+            _mostrarEscaner = false;
+        }
+    }
+}
