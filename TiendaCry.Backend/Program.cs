@@ -70,6 +70,10 @@ namespace TiendaCry.Backend
             builder.Services.AddOptions<MercadoPagoSettings>()
                 .BindConfiguration("MercadoPago");
 
+            builder.Services.AddOptions<TiendaNubeSettings>()
+                .BindConfiguration("TiendaNube");
+
+
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer();
 
@@ -98,6 +102,16 @@ namespace TiendaCry.Backend
                 options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
             // Recordar que le permití que redireccione porque la API me llevaba a otro lado.
+
+            builder.Services.AddHttpClient("TiendaNube", client =>
+            {
+                client.BaseAddress = new Uri("https://api.tiendanube.com/2026-11/");
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+
+            builder.Services.AddScoped<TiendaNubeCuponService>();
+            builder.Services.AddScoped<ICuponRepository, CuponRepositoryPsqlEF>();
+
             builder.Services.AddHttpClient("Georef", client =>
             {
                 client.BaseAddress =

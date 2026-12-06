@@ -16,7 +16,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205170253_AgregarCierrePagoMembresia";
+    public override string LastMigrationId => "20261206003229_AgregarReservaCupon";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -78,10 +78,14 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<string>("Codigo")
+                    .IsRequired()
+                    .HasColumnType("text");
+
                 b.Property<DateTime>("FechaFin")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<DateTime>("FechaInicio")
+                b.Property<DateTime?>("FechaInicio")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTime?>("FechaUso")
@@ -94,13 +98,15 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.Property<string>("IdTiendaNube")
-                    .IsRequired()
                     .HasColumnType("text");
 
                 b.Property<int>("Monto")
                     .HasColumnType("integer");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Codigo")
+                    .IsUnique();
 
                 b.HasIndex("IdEstadoCupon");
 
@@ -308,6 +314,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTime?>("FechaPago")
+                    .IsConcurrencyToken()
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<int>("IdEstadoPagoMembresia")

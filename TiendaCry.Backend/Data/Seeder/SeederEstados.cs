@@ -60,18 +60,16 @@ namespace TiendaCry.Backend.Data.Seeder
 
         private async Task SeedEstadosCuponAsync()
         {
-            if (await _context.EstadosCupon.AnyAsync())
-                return;
+            string[] nombres = ["Activo", "Utilizado", "Cancelado", "PendienteEmision"];
 
-            EstadoCupon[] estados = new EstadoCupon[]
+            List<string> existentes = await _context.EstadosCupon
+                .Select(estado => estado.Nombre)
+                .ToListAsync();
+
+            foreach (string nombre in nombres.Except(existentes))
             {
-                new EstadoCupon { Nombre = "Activo" },
-                new EstadoCupon { Nombre = "Utilizado" },
-                new EstadoCupon { Nombre = "Cancelado" },
-                new EstadoCupon { Nombre = "Vencido" }
-            };
-
-            _context.EstadosCupon.AddRange(estados);
+                _context.EstadosCupon.Add(new EstadoCupon { Nombre = nombre });
+            }
 
             await _context.SaveChangesAsync();
         }

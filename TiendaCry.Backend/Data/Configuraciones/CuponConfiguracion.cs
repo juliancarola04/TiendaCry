@@ -16,14 +16,13 @@ namespace TiendaCry.Backend.Data.Configuraciones
                 .IsRequired(false)
                 .HasColumnType("timestamp with time zone");
 
-            builder.Property(c => c.IdTiendaNube)
-                .IsRequired();
+            builder.HasIndex(c => c.Codigo)
+                .IsUnique();
 
             builder.Property(c => c.Monto)
                 .IsRequired();
 
             builder.Property(c => c.FechaInicio)
-                .IsRequired()
                 .HasColumnType("timestamp with time zone");
 
             builder.Property(c => c.FechaFin)
