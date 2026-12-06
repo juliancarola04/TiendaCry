@@ -1,5 +1,9 @@
 ﻿using TiendaCry.Backend.Excepciones;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
 using TiendaCry.Backend.Models;
+using TiendaCry.Backend.Options;
 using TiendaCry.Backend.Repositories;
 using TiendaCry.Shared.DTO.Socio.Request;
 using TiendaCry.Shared.DTO.Socio.Response;
@@ -13,12 +17,26 @@ public class SocioService
     private readonly ILogger<SocioService> _logger;
     private readonly IUsuarioRepository _usuarioRepository;
 
-    public SocioService(ISocioRepository socioRepository, IPromocionRepository promocionRepository, IUsuarioRepository usuarioRepository, ILogger<SocioService> logger)
+    private readonly ICuponRepository _cuponRepository;
+    private readonly TiendaNubeCuponService _tiendaNubeCuponService;
+    private readonly IOptions<TiendaNubeSettings> _opcionesTiendaNube;
+
+    public SocioService(
+        ISocioRepository socioRepository,
+        IPromocionRepository promocionRepository,
+        IUsuarioRepository usuarioRepository,
+        ILogger<SocioService> logger,
+        ICuponRepository cuponRepository,
+        TiendaNubeCuponService tiendaNubeCuponService,
+        IOptions<TiendaNubeSettings> opcionesTiendaNube)
     {
         _socioRepository = socioRepository;
         _promocionRepository = promocionRepository;
         _logger = logger;
         _usuarioRepository = usuarioRepository;
+        _cuponRepository = cuponRepository;
+        _tiendaNubeCuponService = tiendaNubeCuponService;
+        _opcionesTiendaNube = opcionesTiendaNube;
     }
 
     public async Task CrearSocio(int idUsuario)
@@ -131,6 +149,70 @@ public class SocioService
         }
 
         return new DetallePromocionSocioResponse(promocion.Titulo, promocion.Descripcion, urlImagen, promocion.Tienda.Ciudad.Provincia.Nombre, promocion.Tienda.Ciudad.Nombre, promocion.Tienda.Calle, promocion.Tienda.NumCalle, promocion.FechaInicio, promocion.FechaFin);
+    }
+
+    public async Task<GenerarCuponResponse> GenerarCupon(int idUsuario, int monto)
+    {
+        Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        TiendaNubeSettings configuracion = _opcionesTiendaNube.Value;
+        if (configuracion.IdTienda <= 0 ||
+            string.IsNullOrWhiteSpace(configuracion.AccessToken) ||
+            string.IsNullOrWhiteSpace(configuracion.UserAgent))
+        {
+            throw new OptionsValidationException(
+                Microsoft.Extensions.Options.Options.DefaultName,
+                typeof(TiendaNubeSettings),
+                ["La integración con Tiendanube está incompleta."]);
+        }
+
+        string codigo = Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
+        Cupon cupon = await _cuponRepository.Reservar(socio.Id, codigo, monto);
+        DateTime fechaEmision = DateTime.UtcNow;
+
+        if (fechaEmision >= cupon.FechaFin)
+        {
+            await _cuponRepository.CancelarReserva(cupon);
+            throw new EmisionCuponException("La membresía ya venció.");
+        }
+
+        long? idTiendaNube;
+        try
+        {
+            idTiendaNube = await _tiendaNubeCuponService.CrearCupon(
+                cupon.Codigo, cupon.Monto, fechaEmision, cupon.FechaFin);
+        }
+        catch (Exception e) when (e is HttpRequestException or TimeoutException
+                                      or OperationCanceledException or JsonException
+                                      or InvalidOperationException)
+        {
+            _logger.LogWarning(e, "No se pudo confirmar la creación del cupón {IdCupon}.", cupon.Id);
+            idTiendaNube = await BuscarCuponEmitido(cupon);
+        }
+
+        if (!idTiendaNube.HasValue)
+        {
+            return new GenerarCuponResponse(
+                cupon.Id, "PendienteEmision", null, cupon.Monto, null, cupon.FechaFin);
+        }
+
+        await _cuponRepository.ConfirmarEmision(cupon, idTiendaNube.Value, fechaEmision);
+
+        return new GenerarCuponResponse(
+            cupon.Id, "Activo", cupon.Codigo, cupon.Monto, cupon.FechaInicio, cupon.FechaFin);
+    }
+
+    private async Task<long?> BuscarCuponEmitido(Cupon cupon)
+    {
+        try
+        {
+            return await _tiendaNubeCuponService.BuscarCuponPorCodigo(cupon.Codigo, cupon.Monto);
+        }
+        catch (Exception e) when (e is HttpRequestException or TimeoutException
+                                      or OperationCanceledException or JsonException)
+        {
+            _logger.LogWarning(e, "No se pudo consultar el cupón {IdCupon} en Tiendanube.", cupon.Id);
+            return null;
+        }
     }
 
     private async Task<Socio> ObtenerSocioHabilitado(int idUsuario)

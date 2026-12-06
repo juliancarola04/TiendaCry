@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using TiendaCry.Backend.Excepciones;
 using TiendaCry.Backend.Services;
 using TiendaCry.Shared.Auth;
@@ -38,6 +39,45 @@ public class SocioController : ControllerBase
         catch (SinPermisoException e)
         {
             return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+    }
+
+    [HttpPost("cupones")]
+    [Authorize(Roles = RolesUsuario.Socio)]
+    public async Task<ActionResult<GenerarCuponResponse>> GenerarCupon(GenerarCuponRequest request)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            GenerarCuponResponse response = await _socioService.GenerarCupon(idUsuario, request.Monto);
+
+            if (response.Estado == "PendienteEmision")
+            {
+                return Accepted(response);
+            }
+
+            return StatusCode(StatusCodes.Status201Created, response);
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+        catch (EmisionCuponException e)
+        {
+            return Conflict(e.Message);
+        }
+        catch (OptionsValidationException)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable, "La emisión de cupones no está disponible.");
         }
     }
 

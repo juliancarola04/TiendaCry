@@ -1,7 +1,9 @@
 using System.Data;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TiendaCry.Backend.Data;
+using TiendaCry.Backend.Excepciones;
 using TiendaCry.Backend.Models;
 using TiendaCry.Backend.Repositories;
 
@@ -54,7 +56,7 @@ public class CuponRepositoryPsqlEF : ICuponRepository
 
         if (membresia == null)
         {
-            throw new InvalidOperationException("Necesitás una membresía vigente.");
+            throw new EmisionCuponException("Necesitás una membresía vigente.");
         }
 
         string[] estadosQueConsumenSaldo = ["PendienteEmision", "Activo", "Utilizado"];
@@ -66,7 +68,7 @@ public class CuponRepositoryPsqlEF : ICuponRepository
 
         if (monto > membresia.MontoMensualCupones - montoComprometido)
         {
-            throw new InvalidOperationException("No tenés saldo suficiente para este cupón.");
+            throw new EmisionCuponException("No tenés saldo suficiente para este cupón.");
         }
 
         int idEstadoPendiente = await _dataContext.EstadosCupon
@@ -97,6 +99,33 @@ public class CuponRepositoryPsqlEF : ICuponRepository
             _dataContext.Entry(cupon).State = EntityState.Detached;
             throw;
         }
+    }
+
+    public async Task ConfirmarEmision(
+        Cupon cupon, long idTiendaNube, DateTime fechaEmision)
+    {
+        int idEstadoActivo = await _dataContext.EstadosCupon
+            .Where(estado => estado.Nombre == "Activo")
+            .Select(estado => estado.Id)
+            .SingleAsync();
+
+        cupon.IdTiendaNube = idTiendaNube.ToString(CultureInfo.InvariantCulture);
+        cupon.FechaInicio = fechaEmision;
+        cupon.IdEstadoCupon = idEstadoActivo;
+
+        await _dataContext.SaveChangesAsync();
+    }
+
+    public async Task CancelarReserva(Cupon cupon)
+    {
+        int idEstadoCancelado = await _dataContext.EstadosCupon
+            .Where(estado => estado.Nombre == "Cancelado")
+            .Select(estado => estado.Id)
+            .SingleAsync();
+
+        cupon.IdEstadoCupon = idEstadoCancelado;
+
+        await _dataContext.SaveChangesAsync();
     }
 
     private static bool EsConflictoDeSerializacion(Exception error)
