@@ -25,7 +25,9 @@
             </MudStack>
         </MudPaper>
 
-        <MudAlert Severity="Severity.Warning">El pago es real. Por el momento, este flujo no activa la membresía automáticamente.</MudAlert>
+        <MudAlert Severity="Severity.Info">
+            Si continuás, vas a ir a Mercado Pago para pagar el importe indicado. Tu membresía se activa cuando Mercado Pago confirma el pago.
+        </MudAlert>
         @if (_error is not null)
         {
             <MudAlert Severity="Severity.Error">@_error</MudAlert>

@@ -33,6 +33,10 @@
 
         @if (_cuponera is not null)
         {
+            var cuponesVisibles = _cuponera.Cupones
+                .Where(cupon => cupon.Estado is "Activo" or "PendienteEmision")
+                .ToList();
+
             <MudText>Saldo disponible: @FormatearMonto(_cuponera.SaldoDisponible)</MudText>
 
             @if (_mostrarFormulario)
@@ -52,12 +56,12 @@
             }
 
             <MudPaper Outlined="true" Class="pa-3">
-                @if (_cuponera.Cupones.Count == 0)
+                @if (cuponesVisibles.Count == 0)
                 {
-                    <MudText>Todavía no tenés cupones.</MudText>
+                    <MudText>No tenés cupones activos ni pendientes.</MudText>
                 }
 
-                @foreach (CuponSocioResponse cupon in _cuponera.Cupones)
+                @foreach (CuponSocioResponse cupon in cuponesVisibles)
                 {
                     <MudStack @key="cupon.Id" Row="true" AlignItems="AlignItems.Center"
                               Spacing="2" Class="py-2">
