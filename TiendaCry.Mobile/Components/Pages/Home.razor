@@ -36,9 +36,9 @@
                 </Authorized>
             </AuthorizeView>
 
-            <AuthorizeView Roles="@RolesUsuario.EmpleadoTienda">
-                <Authorized Context="estadoEmpleado">
-                    @if (!estadoEmpleado.User.IsInRole(RolesUsuario.Socio) && string.IsNullOrWhiteSpace(_error))
+            <AuthorizeView Roles="@($"{RolesUsuario.EmpleadoTienda},{RolesUsuario.AdministradorTienda}")">
+                <Authorized Context="estadoTienda">
+                    @if (!estadoTienda.User.IsInRole(RolesUsuario.Socio) && string.IsNullOrWhiteSpace(_error))
                     {
                         <MudButton OnClick="ConvertirseEnSocio"
                                    Variant="Variant.Filled"
@@ -49,13 +49,16 @@
                         </MudButton>
                     }
 
-                    <MudButton Href="/empleado/tiendas"
-                               Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               FullWidth="true"
-                               Disabled="_procesando">
-                        Acceder como empleado
-                    </MudButton>
+                    @if (estadoTienda.User.IsInRole(RolesUsuario.EmpleadoTienda))
+                    {
+                        <MudButton Href="/empleado/tiendas"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   FullWidth="true"
+                                   Disabled="_procesando">
+                            Acceder como empleado
+                        </MudButton>
+                    }
                 </Authorized>
             </AuthorizeView>
 
