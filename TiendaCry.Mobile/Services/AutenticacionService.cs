@@ -12,6 +12,7 @@ namespace TiendaCry.Mobile.Services;
 public class AutenticacionService
 {
     private readonly HttpClient _httpClient;
+    private readonly SemaphoreSlim _bloqueoRenovacion = new(1, 1);
     private readonly AlmacenamientoTokensService _almacenamientoTokensService;
 
     public event Action? SesionCambio;
@@ -44,9 +45,7 @@ public class AutenticacionService
 
         if (jwt.ValidTo <= DateTime.UtcNow)
         {
-            await RenovarSesion();
-
-            sesion = await _almacenamientoTokensService.Obtener();
+            sesion = await RenovarSesion(sesion);
         }
 
         return sesion?.Token;
@@ -155,18 +154,27 @@ public class AutenticacionService
 
     public async Task CerrarSesion()
     {
-        AutenticacionResponse? sesion = await _almacenamientoTokensService.Obtener();
+        await _bloqueoRenovacion.WaitAsync();
 
-        if (sesion is not null)
+        try
         {
-            LogoutRequest request = new LogoutRequest(sesion.RefreshToken);
+            AutenticacionResponse? sesion = await _almacenamientoTokensService.Obtener();
 
-            using HttpResponseMessage respuesta = await _httpClient.PostAsJsonAsync("api/auth/logout", request);
+            if (sesion is not null)
+            {
+                LogoutRequest request = new LogoutRequest(sesion.RefreshToken);
 
-            await ValidarRespuesta(respuesta, "No se pudo cerrar la sesión.");
+                using HttpResponseMessage respuesta = await _httpClient.PostAsJsonAsync("api/auth/logout", request);
+
+                await ValidarRespuesta(respuesta, "No se pudo cerrar la sesión.");
+            }
+
+            LimpiarSesion();
         }
-
-        LimpiarSesion();
+        finally
+        {
+            _bloqueoRenovacion.Release();
+        }
     }
 
     public async Task IniciarSesion(LoginRequest request)
@@ -187,7 +195,8 @@ public class AutenticacionService
 
     public async Task<HttpResponseMessage> EnviarAutenticado(Func<HttpRequestMessage> crearSolicitud)
     {
-        HttpResponseMessage respuesta = await EnviarConToken(crearSolicitud);
+        AutenticacionResponse sesion = await ObtenerSesion();
+        HttpResponseMessage respuesta = await EnviarConToken(crearSolicitud, sesion.Token);
 
         if (respuesta.StatusCode != HttpStatusCode.Unauthorized)
         {
@@ -196,14 +205,23 @@ public class AutenticacionService
 
         respuesta.Dispose();
 
-        await RenovarSesion();
-
-        respuesta = await EnviarConToken(crearSolicitud);
+        sesion = await RenovarSesion(sesion);
+        respuesta = await EnviarConToken(crearSolicitud, sesion.Token);
 
         if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
         {
-            LimpiarSesion();
             respuesta.Dispose();
+
+            await _bloqueoRenovacion.WaitAsync();
+
+            try
+            {
+                await LimpiarSesionSiCoincide(sesion);
+            }
+            finally
+            {
+                _bloqueoRenovacion.Release();
+            }
 
             throw new HttpRequestException("La sesión ya no es válida.", null, HttpStatusCode.Unauthorized);
         }
@@ -211,41 +229,78 @@ public class AutenticacionService
         return respuesta;
     }
 
-    private async Task<HttpResponseMessage> EnviarConToken(Func<HttpRequestMessage> crearSolicitud)
+    private async Task<HttpResponseMessage> EnviarConToken(Func<HttpRequestMessage> crearSolicitud, string token)
+    {
+        using HttpRequestMessage solicitud = crearSolicitud();
+        solicitud.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return await _httpClient.SendAsync(solicitud);
+    }
+
+    private async Task<AutenticacionResponse> ObtenerSesion()
     {
         AutenticacionResponse? sesion = await _almacenamientoTokensService.Obtener();
 
         if (sesion is null || string.IsNullOrWhiteSpace(sesion.Token) || string.IsNullOrWhiteSpace(sesion.RefreshToken))
         {
-            LimpiarSesion();
-
             throw new HttpRequestException("No hay una sesión válida guardada.", null, HttpStatusCode.Unauthorized);
         }
 
-        using HttpRequestMessage solicitud = crearSolicitud();
-        solicitud.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sesion.Token);
-
-        return await _httpClient.SendAsync(solicitud);
+        return sesion;
     }
 
     public async Task RenovarSesion()
     {
-        AutenticacionResponse? sesion = await _almacenamientoTokensService.Obtener();
+        await RenovarSesion(null);
+    }
 
-        if (sesion is null || string.IsNullOrWhiteSpace(sesion.RefreshToken))
+    private async Task<AutenticacionResponse> RenovarSesion(AutenticacionResponse? sesionAnterior)
+    {
+        await _bloqueoRenovacion.WaitAsync();
+
+        try
+        {
+            AutenticacionResponse sesion = await ObtenerSesion();
+
+            if (sesionAnterior is not null && sesion.RefreshToken != sesionAnterior.RefreshToken)
+            {
+                return sesion;
+            }
+
+            return await RenovarYGuardarSesion(sesion);
+        }
+        finally
+        {
+            _bloqueoRenovacion.Release();
+        }
+    }
+
+    private async Task LimpiarSesionSiCoincide(AutenticacionResponse sesion)
+    {
+        AutenticacionResponse? sesionActual = await _almacenamientoTokensService.Obtener();
+
+        if (sesionActual?.RefreshToken == sesion.RefreshToken)
         {
             LimpiarSesion();
-
-            throw new HttpRequestException("No hay una sesión válida guardada.", null, HttpStatusCode.Unauthorized);
         }
+    }
 
+    private async Task<AutenticacionResponse> RenovarYGuardarSesion(AutenticacionResponse sesion)
+    {
         RefreshRequest request = new RefreshRequest(sesion.RefreshToken);
 
         using HttpResponseMessage respuesta = await _httpClient.PostAsJsonAsync("api/auth/refresh", request);
 
         if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
         {
-            LimpiarSesion();
+            AutenticacionResponse? sesionActual = await _almacenamientoTokensService.Obtener();
+
+            if (sesionActual is not null && sesionActual.RefreshToken != sesion.RefreshToken)
+            {
+                return sesionActual;
+            }
+
+            await LimpiarSesionSiCoincide(sesion);
         }
 
         respuesta.EnsureSuccessStatusCode();
@@ -258,6 +313,8 @@ public class AutenticacionService
         }
 
         await GuardarSesion(nuevaSesion);
+
+        return nuevaSesion;
     }
 
     private async Task GuardarSesion(AutenticacionResponse sesion)
