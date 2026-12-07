@@ -16,14 +16,25 @@ namespace TiendaCry.Backend.Services
         private readonly IRegisterRepository _registerRepository;
         private readonly ITiendaRepository _tiendaRepository;
         private readonly ISesionUsuarioRepository _sesionRepository;
+        private readonly ISocioRepository _socioRepository;
+        private readonly CuponService _cuponService;
 
-        public UsuarioService(IUsuarioRepository usuarioRepository, IRegisterRepository registerRepository, ITiendaRepository tiendaRepository, ISesionUsuarioRepository sesionRepository, ILogger<UsuarioService> logger)
+        public UsuarioService(
+            IUsuarioRepository usuarioRepository,
+            IRegisterRepository registerRepository,
+            ITiendaRepository tiendaRepository,
+            ISesionUsuarioRepository sesionRepository,
+            ILogger<UsuarioService> logger,
+            ISocioRepository socioRepository,
+            CuponService cuponService)
         {
             _logger = logger;
             _usuarioRepository = usuarioRepository;
             _registerRepository = registerRepository;
             _tiendaRepository = tiendaRepository;
             _sesionRepository = sesionRepository;
+            _socioRepository = socioRepository;
+            _cuponService = cuponService;
         }
 
         public async Task<List<UsuarioListadoResponse>> ObtenerUsuariosActivos(int idAdministrador)
@@ -184,6 +195,8 @@ namespace TiendaCry.Backend.Services
                 return false;
             }
 
+            Socio? socio = await _socioRepository.BuscarPorUsuario(idUsuario);
+
             int? idEstadoUsuarioBaja = await _usuarioRepository.ObtenerIdEstadoBaja();
             int? idEstadoTiendaBaja = await _tiendaRepository.ObtenerIdEstadoTienda("Baja");
             int? idEstadoVinculacionBaja = await _tiendaRepository.ObtenerIdEstadoUsuarioTienda("Baja");
@@ -246,6 +259,11 @@ namespace TiendaCry.Backend.Services
             await _usuarioRepository.GuardarCambios();
 
             _logger.LogInformation("El administrador {IdAdministrador} dio de baja al usuario {IdUsuario}, sus vinculaciones y {CantidadTiendas} tiendas administradas. Se revocaron {CantidadSesiones} sesiones.", idAdministrador, idUsuario, tiendas.Count, sesiones.Count);
+
+            if (socio is not null)
+            {
+                await _cuponService.CancelarActivosDelSocio(socio.Id);
+            }
 
             return true;
         }
