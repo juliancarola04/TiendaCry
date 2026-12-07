@@ -16,7 +16,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206003229_AgregarReservaCupon";
+    public override string LastMigrationId => "20261206235528_AgregarFechaConsumoTokenQR";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -623,6 +623,9 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime?>("FechaConsumo")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTime>("FechaExpiracion")
                     .HasColumnType("timestamp with time zone");

@@ -23,6 +23,9 @@ namespace TiendaCry.Backend.Data.Configuraciones
                 .IsRequired()
                 .HasColumnType("timestamp with time zone");
 
+            builder.Property(t => t.FechaConsumo)
+                .HasColumnType("timestamp with time zone");
+
             builder.HasOne(t => t.Membresia)
                 .WithMany(m => m.TokensQR)
                 .HasForeignKey(t => t.IdMembresia)
