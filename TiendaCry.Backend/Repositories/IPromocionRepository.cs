@@ -1,9 +1,11 @@
 using TiendaCry.Backend.Models;
+using TiendaCry.Shared.DTO.Promocion.Response;
 
 namespace TiendaCry.Backend.Repositories;
 
 public interface IPromocionRepository
 {
+    Task<List<EstadisticaTiendaResponse>> ObtenerEstadisticasTiendas();
     Task<List<Promocion>> ObtenerPorTienda(int idTienda);
     Task<List<Promocion>> ObtenerActivasParaSocio(int? idProvincia, int? idCiudad, DateTime ahora);
     Task<Promocion?> ObtenerDetalleActivoParaSocio(int idPromocion, DateTime ahora);

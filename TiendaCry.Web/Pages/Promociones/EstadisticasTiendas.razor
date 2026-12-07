@@ -1,0 +1,77 @@
+@page "/administracion/estadisticas"
+@attribute [Authorize(Roles = RolesUsuario.AdministradorTiendaCry)]
+@layout MainLayout
+@using System.Net
+@using TiendaCry.Shared.DTO.Promocion.Response
+@using TiendaCry.Web.Services
+@inject PromocionService PromocionService
+@inject NavigationManager Navigation
+
+<PageTitle>Estadísticas por tienda</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="py-6">
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Estadísticas por tienda</MudText>
+
+        @if (_cargando)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <MudButton OnClick="CargarEstadisticas">Reintentar</MudButton>
+        }
+        else
+        {
+            <MudTable T="EstadisticaTiendaResponse" Items="_estadisticas" Hover="true">
+                <HeaderContent>
+                    <MudTh>Tienda</MudTh>
+                    <MudTh>Promociones históricas</MudTh>
+                    <MudTh>Canjes totales</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="tienda">
+                    <MudTd DataLabel="Tienda">@tienda.NombreTienda</MudTd>
+                    <MudTd DataLabel="Promociones históricas">@tienda.PromocionesHistoricas</MudTd>
+                    <MudTd DataLabel="Canjes totales">@tienda.CanjesTotales</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>No hay tiendas registradas.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
+
+        <MudButton Href="/">Volver al inicio</MudButton>
+    </MudStack>
+</MudContainer>
+
+@code {
+    private List<EstadisticaTiendaResponse> _estadisticas = [];
+    private bool _cargando = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => CargarEstadisticas();
+
+    private async Task CargarEstadisticas()
+    {
+        _cargando = true;
+        _error = null;
+
+        try
+        {
+            _estadisticas = await PromocionService.ObtenerEstadisticasTiendas();
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+}

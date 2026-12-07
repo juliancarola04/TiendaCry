@@ -1,0 +1,74 @@
+@page "/administracion/cupones"
+@attribute [Authorize(Roles = RolesUsuario.AdministradorTiendaCry)]
+@layout MainLayout
+@using TiendaCry.Shared.DTO.Socio.Response
+@using TiendaCry.Web.Services
+@inject CuponService CuponService
+
+<PageTitle>Gestionar cupones</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="py-6">
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Gestionar cupones</MudText>
+
+        @if (_cargando)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <MudButton OnClick="CargarSocios">Reintentar</MudButton>
+        }
+        else
+        {
+            <MudTable T="SocioConCuponesResponse" Items="_socios" Hover="true">
+                <HeaderContent>
+                    <MudTh>Número de socio</MudTh>
+                    <MudTh>Cupones</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="socio">
+                    <MudTd DataLabel="Número de socio">@socio.NumSocio</MudTd>
+                    <MudTd DataLabel="Cupones">
+                        <MudButton Href="@($"/administracion/cupones/socios/{socio.IdSocio}")"
+                                   Color="Color.Primary">
+                            Ver cupones
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>No hay socios con cupones registrados.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
+
+        <MudButton Href="/">Volver al inicio</MudButton>
+    </MudStack>
+</MudContainer>
+
+@code {
+    private List<SocioConCuponesResponse> _socios = [];
+    private bool _cargando = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => CargarSocios();
+
+    private async Task CargarSocios()
+    {
+        _cargando = true;
+        _error = null;
+
+        try
+        {
+            _socios = await CuponService.ListarSocios();
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
+        {
+            _error = "No se pudieron cargar los socios.";
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+}

@@ -1,0 +1,126 @@
+@page "/administracion/cupones/socios/{IdSocio:int}"
+@attribute [Authorize(Roles = RolesUsuario.AdministradorTiendaCry)]
+@layout MainLayout
+@using System.Globalization
+@using TiendaCry.Shared.DTO.Socio.Response
+@using TiendaCry.Web.Services
+@inject CuponService CuponService
+
+<PageTitle>Cupones del socio</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-6">
+    <MudStack Spacing="4">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Cupones del socio</MudText>
+
+        @if (_ocupado)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            <MudButton Disabled="_ocupado" OnClick="CargarHistorial">Actualizar</MudButton>
+        }
+
+        @if (_historial is not null)
+        {
+            <MudText>Número de socio @_historial.NumSocio</MudText>
+
+            <MudTable T="CuponAdministracionResponse" Items="_historial.Cupones" Hover="true">
+                <HeaderContent>
+                    <MudTh>Código</MudTh>
+                    <MudTh>Monto</MudTh>
+                    <MudTh>Emitido</MudTh>
+                    <MudTh>Vence</MudTh>
+                    <MudTh>Estado</MudTh>
+                    <MudTh>Acción</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="cupon">
+                    <MudTd DataLabel="Código">@(cupon.Codigo ?? "—")</MudTd>
+                    <MudTd DataLabel="Monto">@cupon.Monto.ToString("C0", Cultura)</MudTd>
+                    <MudTd DataLabel="Emitido">@FormatearFecha(cupon.FechaInicio)</MudTd>
+                    <MudTd DataLabel="Vence">@FormatearFecha(cupon.FechaFin)</MudTd>
+                    <MudTd DataLabel="Estado">
+                        @(cupon.Estado == "PendienteEmision" ? "Emisión pendiente" : cupon.Estado)
+                    </MudTd>
+                    <MudTd DataLabel="Acción">
+                        @if (cupon.PuedeCancelar)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                           Color="Color.Error"
+                                           Disabled="_ocupado"
+                                           OnClick="@(() => Actualizar(cupon.Id))"
+                                           aria-label="Cancelar cupón" />
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>El socio todavía no tiene cupones.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
+
+        <MudButton Href="/administracion/cupones">Volver a socios</MudButton>
+    </MudStack>
+</MudContainer>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private static readonly TimeZoneInfo ZonaArgentina =
+        TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+
+    [Parameter] public int IdSocio { get; set; }
+
+    private CuponesAdministracionResponse? _historial;
+    private bool _ocupado;
+    private string? _error;
+
+    protected override Task OnParametersSetAsync()
+    {
+        _historial = null;
+        return CargarHistorial();
+    }
+
+    private Task CargarHistorial() => Actualizar();
+
+    private async Task Actualizar(int? idCupon = null)
+    {
+        if (_ocupado)
+        {
+            return;
+        }
+
+        _ocupado = true;
+        _error = null;
+
+        try
+        {
+            if (idCupon.HasValue)
+            {
+                await CuponService.Cancelar(IdSocio, idCupon.Value);
+            }
+
+            _historial = await CuponService.ObtenerHistorial(IdSocio);
+        }
+        catch (InvalidOperationException e)
+        {
+            _error = e.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No se pudo completar la operación.";
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private static string FormatearFecha(DateTime? fecha)
+    {
+        return fecha is DateTime utc
+            ? TimeZoneInfo.ConvertTimeFromUtc(utc, ZonaArgentina).ToString("dd/MM/yyyy", Cultura)
+            : "—";
+    }
+}

@@ -110,6 +110,7 @@ namespace TiendaCry.Backend
             });
 
             builder.Services.AddScoped<TiendaNubeCuponService>();
+            builder.Services.AddScoped<CuponService>();
             builder.Services.AddScoped<ICuponRepository, CuponRepositoryPsqlEF>();
             builder.Services.AddScoped<ITokenQrRepository, TokenQrRepositoryPsqlEF>();
 

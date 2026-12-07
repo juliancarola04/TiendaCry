@@ -23,6 +23,7 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, EstadoAutenticacionProvider>();
 builder.Services.AddScoped<TiendaService>();
 builder.Services.AddScoped<PromocionService>();
+builder.Services.AddScoped<CuponService>();
 builder.Services.AddScoped<EmpleadoService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<AdministradorService>();

@@ -17,6 +17,17 @@ public class PromocionService
         _autenticacionService = autenticacionService;
     }
 
+    public async Task<List<EstadisticaTiendaResponse>> ObtenerEstadisticasTiendas()
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Get, "api/administracion/promociones/estadisticas"));
+
+        await ValidarRespuesta(respuesta, "No se pudieron obtener las estadísticas.");
+
+        return await respuesta.Content.ReadFromJsonAsync<List<EstadisticaTiendaResponse>>()
+            ?? throw new InvalidOperationException("No se pudieron obtener las estadísticas.");
+    }
+
     public async Task<List<PromocionAdministradorResponse>> ObtenerAprobadas(int idTienda)
     {
         using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(() => new HttpRequestMessage(HttpMethod.Get, $"api/administracion/promociones/tiendas/{idTienda}"));

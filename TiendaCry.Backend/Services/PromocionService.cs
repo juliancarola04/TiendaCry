@@ -98,6 +98,12 @@ public class PromocionService
         return new PromocionesTiendaEmpleadoResponse(tienda.Id, tienda.Nombre, response);
     }
 
+    public async Task<List<EstadisticaTiendaResponse>> ObtenerEstadisticasTiendas(int idUsuario)
+    {
+        await ValidarAdministradorTiendaCry(idUsuario);
+        return await _promocionRepository.ObtenerEstadisticasTiendas();
+    }
+
     public async Task<List<PromocionAdministradorResponse>> ObtenerAprobadas(int idTienda, int idUsuario, string baseUrl)
     {
         await ValidarAdministradorTiendaCry(idUsuario);

@@ -19,6 +19,28 @@ public class AdministracionPromocionesController : ControllerBase
         _promocionService = promocionService;
     }
 
+    [HttpGet("estadisticas")]
+    public async Task<IActionResult> ObtenerEstadisticasTiendas()
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            return Ok(await _promocionService.ObtenerEstadisticasTiendas(idUsuario));
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+    }
+
     [HttpGet("tiendas/{idTienda:int}")]
     public async Task<IActionResult> ObtenerAprobadas(int idTienda)
     {

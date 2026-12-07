@@ -202,6 +202,72 @@ public class CuponRepositoryPsqlEF : ICuponRepository
                 .SetProperty(cupon => cupon.FechaUso, (DateTime?)fechaUso));
     }
 
+    public Task<List<SocioConCuponesResponse>> ListarSociosConCupones()
+    {
+        return _dataContext.Socios
+            .AsNoTracking()
+            .Where(socio => _dataContext.Cupones.Any(cupon => cupon.Membresia.IdSocio == socio.Id))
+            .OrderBy(socio => socio.NumSocio)
+            .Select(socio => new SocioConCuponesResponse(socio.Id, socio.NumSocio))
+            .ToListAsync();
+    }
+
+    public async Task<CuponesAdministracionResponse?> ObtenerHistorial(int idSocio)
+    {
+        string? numSocio = await _dataContext.Socios
+            .AsNoTracking()
+            .Where(socio => socio.Id == idSocio)
+            .Select(socio => socio.NumSocio)
+            .SingleOrDefaultAsync();
+
+        if (numSocio is null)
+        {
+            return null;
+        }
+
+        var cupones = await _dataContext.Cupones
+            .AsNoTracking()
+            .Where(cupon => cupon.Membresia.IdSocio == idSocio)
+            .OrderByDescending(cupon => cupon.Id)
+            .Select(cupon => new
+            {
+                cupon.Id,
+                cupon.Codigo,
+                cupon.Monto,
+                cupon.FechaInicio,
+                cupon.FechaFin,
+                cupon.IdTiendaNube,
+                Estado = cupon.EstadoCupon.Nombre
+            })
+            .ToListAsync();
+
+        DateTime ahora = DateTime.UtcNow;
+
+        List<CuponAdministracionResponse> historial = cupones.Select(cupon =>
+        {
+            string estado = cupon.Estado;
+            if (estado == "Activo" && cupon.FechaFin <= ahora)
+            {
+                estado = "Vencido";
+            }
+
+            bool puedeCancelar = estado == "Activo" &&
+                long.TryParse(cupon.IdTiendaNube, out long idTiendaNube) &&
+                idTiendaNube > 0;
+
+            return new CuponAdministracionResponse(
+                cupon.Id,
+                cupon.IdTiendaNube is null ? null : cupon.Codigo,
+                cupon.Monto,
+                cupon.FechaInicio,
+                cupon.FechaFin,
+                estado,
+                puedeCancelar);
+        }).ToList();
+
+        return new CuponesAdministracionResponse(numSocio, historial);
+    }
+
     public async Task<CuponeraSocioResponse> ObtenerCuponera(int idSocio)
     {
         DateTime ahora = DateTime.UtcNow;

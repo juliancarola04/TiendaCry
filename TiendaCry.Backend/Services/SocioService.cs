@@ -19,6 +19,7 @@ public class SocioService
     private readonly IUsuarioRepository _usuarioRepository;
 
     private readonly ICuponRepository _cuponRepository;
+    private readonly CuponService _cuponService;
     private readonly ITokenQrRepository _tokenQrRepository;
     private readonly TiendaNubeCuponService _tiendaNubeCuponService;
     private readonly IOptions<TiendaNubeSettings> _opcionesTiendaNube;
@@ -29,6 +30,7 @@ public class SocioService
         IUsuarioRepository usuarioRepository,
         ILogger<SocioService> logger,
         ICuponRepository cuponRepository,
+        CuponService cuponService,
         ITokenQrRepository tokenQrRepository,
         TiendaNubeCuponService tiendaNubeCuponService,
         IOptions<TiendaNubeSettings> opcionesTiendaNube)
@@ -38,6 +40,7 @@ public class SocioService
         _logger = logger;
         _usuarioRepository = usuarioRepository;
         _cuponRepository = cuponRepository;
+        _cuponService = cuponService;
         _tokenQrRepository = tokenQrRepository;
         _tiendaNubeCuponService = tiendaNubeCuponService;
         _opcionesTiendaNube = opcionesTiendaNube;
@@ -289,35 +292,7 @@ public class SocioService
     public async Task<bool> CancelarCupon(int idUsuario, int idCupon)
     {
         Socio socio = await ObtenerSocioHabilitado(idUsuario);
-        Cupon? cupon = await _cuponRepository.BuscarDelSocio(socio.Id, idCupon);
-
-        if (cupon is null)
-        {
-            return false;
-        }
-
-        if (cupon.EstadoCupon.Nombre == "Cancelado")
-        {
-            return true;
-        }
-
-        if (cupon.EstadoCupon.Nombre != "Activo" ||
-            cupon.FechaFin <= DateTime.UtcNow ||
-            !long.TryParse(cupon.IdTiendaNube, out long idTiendaNube) ||
-            idTiendaNube <= 0)
-        {
-            throw new EmisionCuponException("Este cupón no se puede cancelar.");
-        }
-
-        if (!await _tiendaNubeCuponService.CuponSinUso(idTiendaNube))
-        {
-            throw new EmisionCuponException("No se pudo verificar que el cupón esté sin uso.");
-        }
-
-        await _tiendaNubeCuponService.EliminarCupon(idTiendaNube);
-        await _cuponRepository.CancelarCuponActivo(cupon.Id);
-
-        return true;
+        return await _cuponService.Cancelar(socio.Id, idCupon);
     }
 
     public async Task<CuponeraSocioResponse> ObtenerCuponera(int idUsuario)

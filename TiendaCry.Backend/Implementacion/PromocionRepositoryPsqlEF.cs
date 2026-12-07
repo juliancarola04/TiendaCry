@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TiendaCry.Backend.Data;
 using TiendaCry.Backend.Models;
 using TiendaCry.Backend.Repositories;
+using TiendaCry.Shared.DTO.Promocion.Response;
 
 namespace TiendaCry.Backend.Implementacion;
 
@@ -12,6 +13,22 @@ public class PromocionRepositoryPsqlEF : IPromocionRepository
     public PromocionRepositoryPsqlEF(DataContext dataContext)
     {
         _dataContext = dataContext;
+    }
+
+    public Task<List<EstadisticaTiendaResponse>> ObtenerEstadisticasTiendas()
+    {
+        return _dataContext.Tiendas
+            .AsNoTracking()
+            .OrderBy(tienda => tienda.Nombre)
+            .ThenBy(tienda => tienda.Id)
+            .Select(tienda => new EstadisticaTiendaResponse(
+                tienda.Nombre,
+                tienda.Promociones.Count(promocion =>
+                    promocion.EstadoPromocion.Nombre == "Aprobada" ||
+                    (promocion.EstadoPromocion.Nombre == "Cancelada" &&
+                     promocion.FechaRevision != null && promocion.MotivoRechazo == null)),
+                tienda.Promociones.SelectMany(promocion => promocion.UsosPromocion).Count()))
+            .ToListAsync();
     }
 
     public async Task<List<Promocion>> ObtenerActivasParaSocio(int? idProvincia, int? idCiudad, DateTime ahora)
