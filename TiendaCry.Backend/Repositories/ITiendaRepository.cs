@@ -9,6 +9,7 @@ namespace TiendaCry.Backend.Repositories
         Task<List<Tienda>> ObtenerTiendasAprobadas();
         Task<List<Tienda>> ObtenerTiendasEmpleado(int idUsuario);
         Task<bool> PuedeTrabajar(int idTienda, int idUsuario);
+        Task<int?> ObtenerIdVinculoEmpleado(int idTienda, int idUsuario);
         Task<Tienda?> BuscarTiendaAprobada(int idTienda);
         Task<Tienda?> BuscarTiendaAprobadaParaBaja(int idTienda);
         Task<int?> ObtenerIdEstadoUsuarioTienda(string nombre);

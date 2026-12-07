@@ -111,6 +111,7 @@ namespace TiendaCry.Backend
 
             builder.Services.AddScoped<TiendaNubeCuponService>();
             builder.Services.AddScoped<ICuponRepository, CuponRepositoryPsqlEF>();
+            builder.Services.AddScoped<ITokenQrRepository, TokenQrRepositoryPsqlEF>();
 
             builder.Services.AddHttpClient("Georef", client =>
             {

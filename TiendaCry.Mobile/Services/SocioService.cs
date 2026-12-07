@@ -103,6 +103,22 @@ public class SocioService
             ?? throw new InvalidOperationException("No se recibió el enlace de pago.");
     }
 
+    public async Task<TokenQrResponse> GenerarQr()
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(HttpMethod.Post, "api/socio/qr"));
+
+        if (respuesta.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw new InvalidOperationException("Necesitás una membresía vigente para generar tu QR.");
+        }
+
+        await ComprobarRespuesta(respuesta);
+
+        return await respuesta.Content.ReadFromJsonAsync<TokenQrResponse>()
+            ?? throw new InvalidOperationException("No se pudo leer el QR.");
+    }
+
     public async Task<CuponeraSocioResponse> ObtenerCuponera()
     {
         using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(

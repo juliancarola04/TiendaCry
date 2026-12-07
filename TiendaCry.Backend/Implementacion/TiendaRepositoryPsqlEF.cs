@@ -153,6 +153,14 @@ namespace TiendaCry.Backend.Implementacion
                     && !ut.Usuario.DebeCambiarContrasena);
         }
 
+        public Task<int?> ObtenerIdVinculoEmpleado(int idTienda, int idUsuario)
+        {
+            return VinculacionesEmpleado(idUsuario)
+                .Where(vinculo => vinculo.IdTienda == idTienda)
+                .Select(vinculo => (int?)vinculo.Id)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<bool> TieneTiendaComoAdministrador(int idUsuario)
         {
             return await _dataContext.UsuariosTienda

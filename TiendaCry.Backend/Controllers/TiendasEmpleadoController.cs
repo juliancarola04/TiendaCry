@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using TiendaCry.Backend.Excepciones;
 using TiendaCry.Backend.Services;
 using TiendaCry.Shared.Auth;
+using TiendaCry.Shared.DTO.Promocion.Request;
 using TiendaCry.Shared.DTO.Promocion.Response;
 using TiendaCry.Shared.DTO.Tienda.Response;
 
@@ -30,6 +31,38 @@ public class TiendasEmpleadoController : ControllerBase
         List<TiendaActivaResponse> response = await _tiendaService.ObtenerTiendasEmpleado(idUsuario);
 
         return Ok(response);
+    }
+
+    [HttpPost("{idTienda:int}/promociones/{idPromocion:int}/canjes")]
+    public async Task<IActionResult> CanjearPromocion(
+        int idTienda, int idPromocion, CanjearPromocionRequest request)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            bool? registrado = await _promocionService.Canjear(
+                idTienda, idPromocion, idUsuario, request.Token);
+
+            if (registrado is null)
+            {
+                return NotFound("La promoción no existe o ya no está vigente.");
+            }
+
+            if (registrado == false)
+            {
+                return Conflict("El QR no es válido, venció o ya fue utilizado.");
+            }
+
+            return NoContent();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
     }
 
     [HttpGet("{idTienda:int}/promociones/{idPromocion:int}")]

@@ -1,0 +1,78 @@
+@page "/socio/qr"
+@attribute [Authorize(Roles = RolesUsuario.Socio)]
+@layout MainLayout
+@using QRCoder
+@using TiendaCry.Mobile.Services
+@using TiendaCry.Shared.DTO.Socio.Response
+@inject SocioService SocioService
+
+<PageTitle>Mi QR</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-6 pb-16">
+    <MudStack Spacing="3" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5" HtmlTag="h1">Mi QR</MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+        }
+
+        @if (_imagenQr is not null && _fechaExpiracion is DateTime fecha)
+        {
+            <MudText>Mostrale este QR al empleado antes de que venza.</MudText>
+            <MudImage Src="@_imagenQr" Alt="QR para canjear una promoción" Width="240" />
+            <MudText>Vence a las @fecha.ToLocalTime().ToString("HH:mm:ss")</MudText>
+        }
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   Disabled="_generando" OnClick="GenerarQr">
+            @(_imagenQr is null ? "Generar QR" : "Generar otro QR")
+        </MudButton>
+    </MudStack>
+</MudContainer>
+
+<BarraSocio />
+
+@code {
+    private string? _imagenQr;
+    private DateTime? _fechaExpiracion;
+    private string? _error;
+    private bool _generando;
+
+    private async Task GenerarQr()
+    {
+        if (_generando)
+        {
+            return;
+        }
+
+        _generando = true;
+        _error = null;
+        _imagenQr = null;
+        _fechaExpiracion = null;
+
+        try
+        {
+            TokenQrResponse qr = await SocioService.GenerarQr();
+
+            using var generador = new QRCodeGenerator();
+            using var datos = generador.CreateQrCode(qr.Token, QRCodeGenerator.ECCLevel.M);
+            using var imagen = new PngByteQRCode(datos);
+
+            _imagenQr = $"data:image/png;base64,{Convert.ToBase64String(imagen.GetGraphic(8))}";
+            _fechaExpiracion = qr.FechaExpiracion;
+        }
+        catch (InvalidOperationException e)
+        {
+            _error = e.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            _error = "No se pudo generar el QR. Volvé a intentar.";
+        }
+        finally
+        {
+            _generando = false;
+        }
+    }
+}

@@ -1,5 +1,6 @@
 ﻿using System.Net.Http.Json;
 using TiendaCry.Shared.DTO.Promocion.Response;
+using TiendaCry.Shared.DTO.Promocion.Request;
 using TiendaCry.Shared.DTO.Tienda.Response;
 
 namespace TiendaCry.Mobile.Services;
@@ -31,6 +32,18 @@ public class EmpleadoTiendaService
 
         return await respuesta.Content.ReadFromJsonAsync<PromocionEmpleadoResponse>()
             ?? throw new InvalidOperationException("No se pudo obtener la promoción.");
+    }
+
+    public async Task CanjearPromocion(int idTienda, int idPromocion, string token)
+    {
+        using HttpResponseMessage respuesta = await _autenticacionService.EnviarAutenticado(
+            () => new HttpRequestMessage(
+                HttpMethod.Post, $"api/empleado/tiendas/{idTienda}/promociones/{idPromocion}/canjes")
+            {
+                Content = JsonContent.Create(new CanjearPromocionRequest(token))
+            });
+
+        respuesta.EnsureSuccessStatusCode();
     }
 
     public async Task<PromocionesTiendaEmpleadoResponse> ObtenerPromociones(int idTienda)

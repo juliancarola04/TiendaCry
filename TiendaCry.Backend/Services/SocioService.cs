@@ -19,6 +19,7 @@ public class SocioService
     private readonly IUsuarioRepository _usuarioRepository;
 
     private readonly ICuponRepository _cuponRepository;
+    private readonly ITokenQrRepository _tokenQrRepository;
     private readonly TiendaNubeCuponService _tiendaNubeCuponService;
     private readonly IOptions<TiendaNubeSettings> _opcionesTiendaNube;
 
@@ -28,6 +29,7 @@ public class SocioService
         IUsuarioRepository usuarioRepository,
         ILogger<SocioService> logger,
         ICuponRepository cuponRepository,
+        ITokenQrRepository tokenQrRepository,
         TiendaNubeCuponService tiendaNubeCuponService,
         IOptions<TiendaNubeSettings> opcionesTiendaNube)
     {
@@ -36,8 +38,38 @@ public class SocioService
         _logger = logger;
         _usuarioRepository = usuarioRepository;
         _cuponRepository = cuponRepository;
+        _tokenQrRepository = tokenQrRepository;
         _tiendaNubeCuponService = tiendaNubeCuponService;
         _opcionesTiendaNube = opcionesTiendaNube;
+    }
+
+    public async Task<TokenQrResponse?> GenerarQr(int idUsuario)
+    {
+        Socio socio = await ObtenerSocioHabilitado(idUsuario);
+        DateTime ahora = DateTime.UtcNow;
+        Membresia? membresia = await _tokenQrRepository.BuscarMembresiaVigente(socio.Id, ahora);
+
+        if (membresia is null)
+        {
+            return null;
+        }
+
+        DateTime fechaExpiracion = ahora.AddMinutes(2);
+        if (membresia.FechaFin < fechaExpiracion)
+        {
+            fechaExpiracion = membresia.FechaFin;
+        }
+
+        var tokenQr = new TokenQR
+        {
+            Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            FechaGeneracion = ahora,
+            FechaExpiracion = fechaExpiracion,
+            IdMembresia = membresia.Id
+        };
+
+        await _tokenQrRepository.Guardar(tokenQr);
+        return new TokenQrResponse(tokenQr.Token, tokenQr.FechaExpiracion);
     }
 
     public async Task CrearSocio(int idUsuario)

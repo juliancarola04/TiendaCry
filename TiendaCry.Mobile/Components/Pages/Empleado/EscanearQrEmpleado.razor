@@ -5,6 +5,9 @@
 @using BlazorQrCodeScanner.MediaTrack
 @using Microsoft.Maui.ApplicationModel
 @using Microsoft.JSInterop
+@using System.Net
+@using TiendaCry.Mobile.Services
+@inject EmpleadoTiendaService EmpleadoTiendaService
 
 <PageTitle>Escanear QR</PageTitle>
 
@@ -26,10 +29,13 @@
                            OnScannerStartFailed="MostrarErrorCamara"
                            OnQrSuccess="RecibirQr" />
         }
-        else if (_texto is not null)
+        else if (_canjeRegistrado)
         {
-            <MudAlert Severity="Severity.Success">QR leído</MudAlert>
-            <MudText>@_texto</MudText>
+            <MudAlert Severity="Severity.Success">Canje registrado</MudAlert>
+        }
+        else if (_procesandoCanje)
+        {
+            <MudProgressLinear Indeterminate="true" />
         }
         else
         {
@@ -54,7 +60,8 @@
     private QrCodeScanner? _escaner;
     private bool _solicitandoPermiso;
     private bool _mostrarEscaner;
-    private string? _texto;
+    private bool _procesandoCanje;
+    private bool _canjeRegistrado;
     private string? _error;
 
     private async Task AbrirCamara()
@@ -109,24 +116,46 @@
 
     private async Task RecibirQr(QrCodeScanResult resultado)
     {
-        if (_texto is not null || _escaner is null)
+        if (!_mostrarEscaner || _procesandoCanje || _escaner is null)
         {
             return;
         }
 
-        _texto = resultado.DecodedText;
+        _procesandoCanje = true;
 
         try
         {
             await _escaner.StopAsync();
+            _mostrarEscaner = false;
+
+            await EmpleadoTiendaService.CanjearPromocion(
+                IdTienda, IdPromocion, resultado.DecodedText);
+
+            _canjeRegistrado = true;
+        }
+        catch (HttpRequestException e)
+        {
+            _error = e.StatusCode switch
+            {
+                HttpStatusCode.BadRequest => "El código escaneado no es un QR de TiendaCry.",
+                HttpStatusCode.Conflict => "El QR no es válido, venció o ya fue utilizado.",
+                HttpStatusCode.NotFound => "La promoción ya no está vigente.",
+                HttpStatusCode.Forbidden => "No tenés permiso para trabajar en esta tienda.",
+                _ => "No se pudo confirmar el canje."
+            };
         }
         catch (JSException)
         {
-            _error = "No se pudo detener la cámara normalmente.";
+            _error = "No se pudo detener la cámara. Volvé a abrirla.";
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "No se recibió la confirmación del canje.";
         }
         finally
         {
             _mostrarEscaner = false;
+            _procesandoCanje = false;
         }
     }
 }

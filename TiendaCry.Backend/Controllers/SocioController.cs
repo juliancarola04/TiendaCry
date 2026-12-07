@@ -21,6 +21,36 @@ public class SocioController : ControllerBase
         _socioService = socioService;
     }
 
+    [HttpPost("qr")]
+    [Authorize(Roles = RolesUsuario.Socio)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<TokenQrResponse>> GenerarQr()
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out int idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            TokenQrResponse? qr = await _socioService.GenerarQr(idUsuario);
+            if (qr is null)
+            {
+                return Conflict("Necesitás una membresía vigente para generar tu QR.");
+            }
+
+            return Ok(qr);
+        }
+        catch (CredencialesInvalidasException)
+        {
+            return Unauthorized();
+        }
+        catch (SinPermisoException e)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, e.Message);
+        }
+    }
+
     [HttpPost("alta")]
     public async Task<IActionResult> CrearSocio()
     {

@@ -14,12 +14,40 @@ public class PromocionService
     private readonly IUsuarioRepository _usuarioRepository;
     private readonly ILogger<PromocionService> _logger;
 
-    public PromocionService(IPromocionRepository promocionRepository, ITiendaRepository tiendaRepository, IUsuarioRepository usuarioRepository, ILogger<PromocionService> logger)
+    private readonly ITokenQrRepository _tokenQrRepository;
+
+    public PromocionService(
+        IPromocionRepository promocionRepository,
+        ITiendaRepository tiendaRepository,
+        IUsuarioRepository usuarioRepository,
+        ILogger<PromocionService> logger,
+        ITokenQrRepository tokenQrRepository)
     {
         _promocionRepository = promocionRepository;
         _tiendaRepository = tiendaRepository;
         _usuarioRepository = usuarioRepository;
         _logger = logger;
+        _tokenQrRepository = tokenQrRepository;
+    }
+
+    public async Task<bool?> Canjear(int idTienda, int idPromocion, int idUsuario, string token)
+    {
+        int? idUsuarioTienda = await _tiendaRepository.ObtenerIdVinculoEmpleado(idTienda, idUsuario);
+
+        if (idUsuarioTienda is null)
+        {
+            throw new SinPermisoException("No tenés permiso para trabajar en esta tienda.");
+        }
+
+        Promocion? promocion = await _promocionRepository.BuscarVigente(
+            idTienda, idPromocion, DateTime.UtcNow);
+
+        if (promocion is null)
+        {
+            return null;
+        }
+
+        return await _tokenQrRepository.RegistrarCanje(token, promocion.Id, idUsuarioTienda.Value);
     }
 
     public async Task<PromocionEmpleadoResponse?> ObtenerSeleccionadaParaEmpleado(int idTienda, int idPromocion, int idUsuario, string baseUrl)
