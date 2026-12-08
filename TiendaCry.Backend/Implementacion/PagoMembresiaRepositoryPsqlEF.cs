@@ -107,19 +107,8 @@ public class PagoMembresiaRepositoryPsqlEF : IPagoMembresiaRepository
         pago.FechaCierre = ahora;
         pago.Membresia = membresia;
 
-        try
-        {
-            await _dataContext.SaveChangesAsync();
-            return true;
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return await _dataContext.PagosMembresiaMercadoPago
-                .AnyAsync(p => p.Id == pago.Id &&
-                               p.IdOrdenMP == idOrden &&
-                               p.IdPagoMP == idPago &&
-                               p.IdMembresia != null);
-        }
+        await _dataContext.SaveChangesAsync();
+        return true;
     }
 
     public async Task Crear(PagoMembresiaMercadoPago pago)
