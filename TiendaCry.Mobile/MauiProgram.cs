@@ -23,7 +23,6 @@ public static class MauiProgram
 		builder.ConfigureMauiQrCodeScanner();
 		builder.Services.AddMudServices();
 		builder.Services.AddSingleton<AlmacenamientoTokensService>();
-		builder.Services.AddSingleton<RetornoPagoService>();
 		builder.Services.AddHttpClient("TiendaCry", cliente =>
 		{
 #if DEBUG

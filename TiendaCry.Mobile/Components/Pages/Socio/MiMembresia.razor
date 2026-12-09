@@ -71,13 +71,7 @@
     private string? _error;
     private bool _cargando = true;
 
-    [SupplyParameterFromQuery(Name = "retorno")]
-    private string? Retorno { get; set; }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        await CargarMembresia();
-    }
+    protected override Task OnInitializedAsync() => CargarMembresia();
 
     private async Task CargarMembresia()
     {
